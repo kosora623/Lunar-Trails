@@ -26,7 +26,7 @@ click_x = center == "rail" ? 22 : 60;            // 下の 2 ボタンの左右�
 /* [箱] */
 margin_side = 10;        // いちばん外側のキーから箱の端まで
 y_back = center == "rail" ? 72 : 28;             // キーの列から箱の奥の端まで
-y_front = center == "rail" ? -48 : -62;           // キーの列から箱の手前の端まで（手を置く場所を含む）
+y_front = center == "rail" ? -60 : -62;           // キーの列から箱の手前の端まで（手を置く場所を含む）
 tray_h = center == "trackball" ? 42 : center == "crescent" ? 34 : 30; // 底の箱の高さ（ボールの下にセンサーが入るぶん、トラックボールは高い）
 top_t = 4;               // 天板の厚さ
 plate_t = 1.5;           // スイッチのツメが掛かる部分の厚さ（MX は 1.5mm）
@@ -83,7 +83,14 @@ mouse_gap = 0.8;         // 分かれ目のすき間
 // キーの手前のクリック 2 つ（親指で押す）。スライダー系は、つまみのクリックと両方つける
 bottom_buttons = true;
 // 親指ボタンのキャップ："crescent"（三日月形。左右で向かい合わせ）か "plain"（市販の 1u）
-click_cap = (center == "rail" || center == "crescent") ? "crescent" : "plain";
+//   "thumb_arc"（親指の動く弧に沿った曲がったバー。左右対称）もある
+click_cap = (center == "rail" || center == "crescent") ? "thumb_arc" : "plain";
+// thumb_arc：手のひらの付け根あたりを中心に、親指の先が描く弧（左手側の値。右は左右反転）
+thumb_pivot = [-30, -160]; // 弧の中心（キーの列が y = 0）。遠くに置いて、ゆるい弓なりにする
+thumb_r = 130;             // 弧の半径
+thumb_a0 = 82.9;           // 弧の内側の端の角度（x ≈ -14）
+thumb_a1 = 97.1;           // 弧の外側の端の角度（x ≈ -46、D の下あたり）
+thumb_w = 16;              // バーの幅
 
 /* [Pico] */
 pico_x = center == "rail" ? 75 : 60;             // Pico を置く左右の位置（右のキーの下）
@@ -138,7 +145,14 @@ module top_plate() {
         for (s = [-1, 1], x = key_xs()) translate([s * x, 0, 0]) switch_hole("mx");
         if (bottom_buttons)
             for (s = [-1, 1]) translate([s * click_x, click_y, 0]) {
-                if (click_cap == "crescent") {
+                if (click_cap == "thumb_arc") {
+                    // 下の for の translate を打ち消して、弧のバーの形に穴を開ける（スイッチは下に隠す）
+                    translate([-s * click_x, -click_y, -1]) mirror([s > 0 ? 1 : 0, 0, 0]) {
+                        linear_extrude(height = top_t + 2) offset(r = 0.6) thumb_arc_2d();
+                        for (a = thumb_switch_angles()) translate(thumb_point(a)) translate([-9, -9, 0]) cube([18, 18, top_t - 1.2 + 1]);
+                        linear_extrude(height = top_t - 1.2 + 1) offset(r = 3) thumb_arc_2d();
+                    }
+                } else if (click_cap == "crescent") {
                     // 天板には三日月の穴だけを開け、スイッチは下に隠す（スイッチは天板の裏の小さな台に留める）
                     translate([0, 0, -1]) linear_extrude(height = top_t + 2) mirror([s > 0 ? 1 : 0, 0]) offset(r = 0.6) crescent_2d(12);
                     translate([-9, -9, -1]) cube([18, 18, top_t - 1.2 + 1]);
@@ -315,6 +329,28 @@ module rail_mouse() {
     if (mouse_button) rail_mouse_shell();
 }
 
+// 親指の弧のバー。2 つのスイッチ（並列につなぐ）で支え、どこを押しても沈むようにする
+function thumb_point(a) = thumb_pivot + thumb_r * [cos(a), sin(a)];
+function thumb_switch_angles() = [thumb_a0 + (thumb_a1 - thumb_a0) * 0.25, thumb_a0 + (thumb_a1 - thumb_a0) * 0.75];
+
+module thumb_arc_2d() {
+    step = 2;
+    for (a = [thumb_a0 : step : thumb_a1 - step]) hull()
+        for (b = [a, a + step]) translate(thumb_point(b)) circle(d = thumb_w, $fn = 48);
+}
+
+module thumb_arc_cap() {
+    h = 7;
+    difference() {
+        union() {
+            linear_extrude(height = h - 2) thumb_arc_2d();
+            // 上の角を落として、親指が滑らかに乗るようにする
+            for (i = [0 : 7]) translate([0, 0, h - 2 + i * 0.25]) linear_extrude(height = 0.25) offset(r = -0.2 * (i + 1)) thumb_arc_2d();
+        }
+        for (a = thumb_switch_angles()) translate(concat(thumb_point(a), [-0.01])) cross_stem(4);
+    }
+}
+
 // 三日月形の親指ボタンのキャップ（MX の軸に差す）。角は +x（内側）を向く。印刷は上面を下にして
 module crescent_cap() {
     h = 6;
@@ -438,7 +474,8 @@ module assembly() {
     // キーの位置の目印
     for (s = [-1, 1], x = key_xs()) color("white") translate([s * x - 9, -9, H]) cube([18, 18, 8]);
     if (bottom_buttons) for (s = [-1, 1]) {
-        if (click_cap == "crescent") color([0.93, 0.91, 0.82]) translate([s * click_x, click_y, H - 1.5]) mirror([s > 0 ? 1 : 0, 0, 0]) crescent_cap();
+        if (click_cap == "thumb_arc") color([0.93, 0.91, 0.82]) translate([0, 0, H - 1.5]) mirror([s > 0 ? 1 : 0, 0, 0]) thumb_arc_cap();
+        else if (click_cap == "crescent") color([0.93, 0.91, 0.82]) translate([s * click_x, click_y, H - 1.5]) mirror([s > 0 ? 1 : 0, 0, 0]) crescent_cap();
         else color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
     }
 }
