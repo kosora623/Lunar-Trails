@@ -14,7 +14,7 @@
 part = "assembly";
 
 // 真ん中の操作部："trackball"（月球トラックボール）か "lever"（レバー）
-center = "trackball";        // レバー版も残してある
+center = "trackball";        // "crescent"（三日月の軌道スライダー）、"lever"（レバー）も出せる
 
 /* [キー] */
 key_pitch = 22;          // 6 キーの間隔（普通のキーボードは 19.05。音ゲー向けに少し広め）
@@ -27,7 +27,7 @@ click_x = 60;            // 下の 2 ボタンの左右の位置（真ん中か�
 margin_side = 10;        // いちばん外側のキーから箱の端まで
 y_back = 28;             // キーの列から箱の奥の端まで
 y_front = -62;           // キーの列から箱の手前の端まで（手を置く場所を含む）
-tray_h = center == "trackball" ? 42 : 30; // 底の箱の高さ（ボールの下にセンサーが入るぶん、トラックボールは高い）
+tray_h = center == "trackball" ? 42 : center == "crescent" ? 34 : 30; // 底の箱の高さ（ボールの下にセンサーが入るぶん、トラックボールは高い）
 top_t = 4;               // 天板の厚さ
 plate_t = 1.5;           // スイッチのツメが掛かる部分の厚さ（MX は 1.5mm）
 wall = 2.4;
@@ -58,6 +58,14 @@ sensor_pcb_t = 1.6;
 sensor_hole_dx = 24;     // センサー基板の取り付け穴の間隔（左右）。お使いの基板に合わせる
 sensor_hole_dy = 0;      // 同じく前後（0 なら 2 本の柱で留める）
 
+/* [三日月の軌道スライダー] */
+orbit_r = 50;            // 回転軸から つまみ までの半径
+orbit_pivot_y = 20;      // 回転軸（ボリューム、軸は上向き）の前後位置。軌道は手前にふくらむ
+orbit_swing = 35;        // 片側に動かせる角度（度）
+orbit_slot_w = 9;        // 軌道の溝の幅
+orbit_puck_d = 22;       // つまみ（平たい円盤）の直径
+orbit_arm_z = 24;        // 腕の下面の高さ
+
 /* [Pico] */
 pico_x = 60;             // Pico を置く左右の位置（右のキーの下）
 standoff_h = 4;
@@ -75,6 +83,8 @@ slot_half = lever_depth * tan(lever_swing) + arm_w / 2 / cos(lever_swing) + 1;
 
 if (center == "lever")
     assert(slot_half + 9 <= lever_half, "レバーの溝がキーの穴にぶつかります。lever_half を広げるか lever_swing を小さくしてください");
+if (center == "crescent")
+    assert(orbit_r * sin(orbit_swing) + orbit_puck_d / 2 + 2 <= click_x - 9, "つまみが下のボタンにぶつかります");
 if (center == "trackball") {
     assert((ball_d + 2) / 2 + 9 <= lever_half, "ボールの穴がキーの穴にぶつかります。lever_half を広げてください");
     assert(sensor_pcb_top - sensor_pcb_t >= floor_t + 5, "センサーの下の空きが足りません。tray_h を高くするか ball_above を小さくしてください");
@@ -108,7 +118,12 @@ module top_plate() {
         rounded_box(W, y_front, y_back, top_t, corner_r);
         for (s = [-1, 1], x = key_xs()) translate([s * x, 0, 0]) switch_hole("mx");
         for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
-        if (center == "lever") {
+        if (center == "crescent") {
+            // 軌道の溝（回転軸を中心にした円弧）
+            translate([0, orbit_pivot_y, -1]) orbit_arc(orbit_r, orbit_slot_w, top_t + 2);
+            // 三日月の形に 1mm 彫る（溝が三日月の内側の弧になる）
+            translate([0, orbit_pivot_y, top_t - 1]) crescent_shape(1.01);
+        } else if (center == "lever") {
             // レバーの溝
             hull() for (s = [-1, 1]) translate([s * (slot_half - slot_w / 2), 0, -1]) cylinder(d = slot_w, h = top_t + 2);
         } else {
@@ -167,6 +182,7 @@ module bottom_case() {
         }
     pico_standoffs();
     if (center == "lever") pot_bracket();
+    else if (center == "crescent") orbit_shelf();
     else {
         ball_cup();
         sensor_mount();
@@ -232,10 +248,77 @@ module lever_knob() {
 
 // ---- 出力 ----
 
+// 回転軸 (0,0) を中心にした円弧の溝（手前側、±orbit_swing）
+module orbit_arc(r, w, h) {
+    step = 2.5;
+    for (a = [-orbit_swing : step : orbit_swing - step]) hull()
+        for (b = [a, a + step]) rotate([0, 0, -90 + b]) translate([r, 0, 0]) cylinder(d = w, h = h);
+}
+
+// 三日月：手前の円から、奥の大きな円を引く。2 つの円が、軌道の両端の少し外（角）で交わるようにする
+module crescent_shape(h) {
+    tip_a = orbit_swing + 10;
+    tip = (orbit_r + 2) * [sin(tip_a), -cos(tip_a)];
+    function center_through(b) = (tip[0] * tip[0] + tip[1] * tip[1] - b * b) / (2 * (b + tip[1]));
+    b_in = orbit_r - orbit_slot_w / 2 - 2;   // 内側の弧のいちばん手前（回転軸から）
+    b_out = orbit_r + orbit_slot_w / 2 + 8;  // 外側の弧のいちばん手前
+    c_in = center_through(b_in);
+    c_out = center_through(b_out);
+    difference() {
+        translate([0, c_out, 0]) cylinder(r = c_out + b_out, h = h, $fn = 160);
+        translate([0, c_in, -1]) cylinder(r = c_in + b_in, h = h + 2, $fn = 240);
+    }
+}
+
+// ボリュームを上向きに留める棚
+module orbit_shelf() {
+    t = 3;
+    shelf_bottom = orbit_arm_z - 14; // 軸の長さ 20mm のボリュームで、腕の穴に 6mm 入る
+    difference() {
+        union() {
+            translate([-12, orbit_pivot_y - 12, shelf_bottom]) cube([24, 24, t]);
+            for (sx = [-12, 9]) translate([sx, orbit_pivot_y - 12, 0]) cube([3, 24, shelf_bottom + t]);
+        }
+        translate([0, orbit_pivot_y, shelf_bottom - 1]) cylinder(d = bushing_d, h = t + 2);
+    }
+}
+
+// 腕（ボリュームの軸から つまみ の柱まで）。印刷は平らなまま
+module orbit_arm() {
+    t = 6;
+    difference() {
+        union() {
+            cylinder(d = 14, h = t);
+            translate([0, -4, 0]) cube([orbit_r, 8, t]);
+            // つまみの柱：天板を抜けて 1mm 上まで
+            translate([orbit_r, 0, 0]) cylinder(d = orbit_slot_w - 1.5, h = H - orbit_arm_z + 1);
+        }
+        translate([0, 0, -1]) intersection() {
+            cylinder(d = shaft_d, h = t + 2);
+            translate([-shaft_d / 2, -shaft_d / 2, 0]) cube([shaft_d, shaft_flat, t + 2]);
+        }
+        translate([orbit_r, 0, H - orbit_arm_z - 8]) cylinder(d = 2.5, h = 10); // つまみを留める M3 タッピング
+    }
+}
+
+module orbit_puck() {
+    difference() {
+        union() {
+            cylinder(d = orbit_puck_d, h = 6);
+            translate([0, 0, 6]) scale([1, 1, 0.35]) sphere(d = orbit_puck_d);
+        }
+        translate([0, 0, -1]) cylinder(d = 3.2, h = 20);
+    }
+}
+
 module assembly() {
     color("dimgray") bottom_case();
     color("silver", 0.6) translate([0, 0, tray_h]) top_plate();
-    if (center == "lever") {
+    if (center == "crescent") {
+        a = 20; // 少し右に動かした状態
+        color("orange") translate([0, orbit_pivot_y, orbit_arm_z]) rotate([0, 0, -90 + a]) orbit_arm();
+        color("gold") translate([0, orbit_pivot_y, 0]) rotate([0, 0, -90 + a]) translate([orbit_r, 0, H + 0.5]) orbit_puck();
+    } else if (center == "lever") {
         // 腕：軸（y 方向）まわりに回る。y = 0 付近が腕の厚さの真ん中
         color("orange") translate([0, arm_t / 2, pivot_z]) rotate([90, 0, 0]) lever_arm();
         color("orange") translate([0, 0, pivot_z + lever_depth + lever_above]) lever_knob();
@@ -252,6 +335,8 @@ if (part == "top") top_plate();
 else if (part == "bottom") bottom_case();
 else if (part == "lever") lever_arm();
 else if (part == "knob") lever_knob();
+else if (part == "orbit_arm") orbit_arm();
+else if (part == "puck") orbit_puck();
 else assembly();
 
 echo(str("外形 ", W, " x ", D, " x ", H, " mm"));
