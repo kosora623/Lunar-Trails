@@ -1,0 +1,39 @@
+{
+    "manufacturer": "Lunar Trails",
+    "keyboard_name": "Lunar Trails Controller",
+    "maintainer": "kosora623",
+    "processor": "RP2040",
+    "bootloader": "rp2040",
+    "usb": {
+        "vid": "0xFEED",
+        "pid": "0x4C54",
+        "device_version": "0.1.0",
+        "polling_interval": 1
+    },
+    "features": {
+        "bootmagic": true,
+        "extrakey": false,
+        "mousekey": false,
+        "nkro": true
+    },
+    "debounce": 5,
+    "matrix_pins": {
+        "direct": [
+            ["GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "GP8", "GP9"]
+        ]
+    },
+    "layouts": {
+        "LAYOUT": {
+            "layout": [
+                {"label": "L1", "matrix": [0, 0], "x": 0, "y": 0},
+                {"label": "L2", "matrix": [0, 1], "x": 1, "y": 0},
+                {"label": "L3", "matrix": [0, 2], "x": 2, "y": 0},
+                {"label": "L4", "matrix": [0, 3], "x": 5, "y": 0},
+                {"label": "L5", "matrix": [0, 4], "x": 6, "y": 0},
+                {"label": "L6", "matrix": [0, 5], "x": 7, "y": 0},
+                {"label": "ClickL", "matrix": [0, 6], "x": 1, "y": 1.5, "w": 1.5},
+                {"label": "ClickR", "matrix": [0, 7], "x": 5.5, "y": 1.5, "w": 1.5}
+            ]
+        }
+    }
+}
