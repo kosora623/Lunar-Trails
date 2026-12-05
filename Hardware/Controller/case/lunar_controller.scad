@@ -20,8 +20,8 @@ center = "trackball";        // "rail"（奥のレーンをマウス型のつま
 key_pitch = 22;          // 6 キーの間隔（普通のキーボードは 19.05。音ゲー向けに少し広め）
 lever_half = center == "trackball" ? 42 : center == "rail" ? 24 : 38; // 真ん中からいちばん内側のキーの中心まで（操作部のための空き）
 click_type = "mx";       // 下の 2 ボタン："mx"（キーと同じスイッチ）、"arcade24"（24mm アケボタン）、"arcade30"（30mm）
-click_y = -32;           // 下の 2 ボタンの位置（キーの列からの前後）
-click_x = 60;            // 下の 2 ボタンの左右の位置（真ん中から）
+click_y = center == "rail" ? -27 : -32;           // 下の 2 ボタンの位置（キーの列からの前後）
+click_x = center == "rail" ? 18 : 60;            // 下の 2 ボタンの左右の位置（真ん中から）
 
 /* [箱] */
 margin_side = 10;        // いちばん外側のキーから箱の端まで
@@ -76,7 +76,7 @@ fader_hole_spacing = 120; // スライドボリュームを留めるネジ穴の
 mouse_w = 34;            // マウス型のつまみの幅（左右）
 mouse_l = 44;            // 同じく長さ（前後）
 mouse_h = 20;            // 同じく高さ
-mouse_button = true;     // つまみの上にクリックのスイッチ（MX）を入れる
+mouse_button = false;    // つまみの上にもクリックのスイッチ（MX）を入れるか（配線がつまみと一緒に動く）
 
 /* [Pico] */
 pico_x = center == "rail" ? 75 : 60;             // Pico を置く左右の位置（右のキーの下）
@@ -129,8 +129,7 @@ module top_plate() {
     difference() {
         rounded_box(W, y_front, y_back, top_t, corner_r);
         for (s = [-1, 1], x = key_xs()) translate([s * x, 0, 0]) switch_hole("mx");
-        if (center != "rail")
-            for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
+        for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
         if (center == "rail") {
             rail_len = rail_travel + mouse_w + 12;
             // レーン（角の丸い長円）を彫る
@@ -357,7 +356,7 @@ module assembly() {
     color("silver", 0.6) translate([0, 0, tray_h]) top_plate();
     if (center == "rail") {
         color("gold") translate([22, rail_y, H - rail_depth + 0.5]) rail_mouse();
-        color("dimgray") translate([22 - 9, rail_y - 4 - 9, H - rail_depth + mouse_h - 1]) cube([18, 18, 6]);
+        if (mouse_button) color("dimgray") translate([22 - 9, rail_y - 4 - 9, H - rail_depth + mouse_h - 1]) cube([18, 18, 6]);
     } else if (center == "crescent") {
         a = 20; // 少し右に動かした状態
         color("orange") translate([0, orbit_pivot_y, orbit_arm_z]) rotate([0, 0, -90 + a]) orbit_arm();
@@ -372,8 +371,7 @@ module assembly() {
     }
     // キーの位置の目印
     for (s = [-1, 1], x = key_xs()) color("white") translate([s * x - 9, -9, H]) cube([18, 18, 8]);
-    if (center != "rail")
-        for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
+    for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
 }
 
 if (part == "top") top_plate();
