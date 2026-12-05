@@ -208,6 +208,8 @@ namespace LunarTrails.Runtime.Gameplay
             _mouse.PixelsPerLane = settings.pixelsPerLane;
             _input.SetLaneKeys(settings.laneKeys, settings.laneKeys2);
             _mouse.SetClickKeys(settings.clickKey, settings.clickKey2);
+            _mouse.SliderEnabled = settings.sliderEnabled;
+            _mouse.SliderInvert = settings.sliderInvert;
         }
 
         public GameSettings CurrentSettings => _settings;

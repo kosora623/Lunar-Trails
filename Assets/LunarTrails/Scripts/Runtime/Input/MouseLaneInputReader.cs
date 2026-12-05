@@ -21,6 +21,10 @@ namespace LunarTrails.Runtime.Input
     ///
     /// 専用コントローラーのトラックボールは 2 台目のマウスとしてつながる。Mouse.current は最後に動かしたマウスに
     /// 切り替わるだけなので、移動量とボタンはつながっているマウス全部から合わせて読む。
+    ///
+    /// スライダーを使う設定のときは、ジョイスティック（専用コントローラーのスライダー）・ゲームパッドの横軸（-1〜+1）を
+    /// そのままカーソル位置（0〜1）にする。マウスと違って「どこにあるか」を直接読むので、スライダーの真ん中がレーンの真ん中になる。
+    /// スライダーがつながっていなければマウスで動かす。
     /// </remarks>
     [DefaultExecutionOrder(-100)] // ゲーム進行より先に、このフレームのカーソル位置を計算しておく
     public sealed class MouseLaneInputReader : MonoBehaviour
@@ -30,6 +34,9 @@ namespace LunarTrails.Runtime.Input
 
         private readonly List<double> _clicks = new List<double>();
         private readonly Key[] _clickKeys = { Key.None, Key.None }; // クリックの代わりのキー（None ならなし）
+
+        // スライダーの読み取りの揺れ（抵抗のノイズ）でカーソルが震えないよう、これより小さな動きは無視する（レーン幅に対する割合）
+        private const float SliderDeadBand = 0.004f;
 
         /// <summary>カーソルのマウスレーン内の位置（0 = 左端、1 = 右端）</summary>
         public float CursorX { get; private set; } = 0.5f;
@@ -55,6 +62,15 @@ namespace LunarTrails.Runtime.Input
         }
 
         private bool _captureCursor = true;
+
+        /// <summary>スライダー（ジョイスティック・ゲームパッドの横軸）でカーソルを動かすか。</summary>
+        public bool SliderEnabled { get; set; }
+
+        /// <summary>スライダーの向きを逆にするか。</summary>
+        public bool SliderInvert { get; set; }
+
+        /// <summary>スライダーがつながっていて、今それでカーソルを動かしているか（表示用）。</summary>
+        public bool IsUsingSlider { get; private set; }
 
         /// <summary>マウスのボタン（左右どちらか）を押しているか。トレイルの判定に使う。</summary>
         public bool IsButtonHeld
@@ -116,14 +132,27 @@ namespace LunarTrails.Runtime.Input
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) LockCursor(false);
             if (_captureCursor && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked) LockCursor(true);
 
-            // delta は、このフレームの間にマウスが動いた量（ピクセル）。マウスとトラックボールの両方を足す
+            float dt = Time.unscaledDeltaTime;
+
+            float sliderX = 0f;
+            IsUsingSlider = SliderEnabled && TryReadSlider(out sliderX);
+            if (IsUsingSlider)
+            {
+                float target = Mathf.Clamp01((SliderInvert ? -sliderX : sliderX) * 0.5f + 0.5f);
+                float sliderMoved = target - CursorX;
+                if (Mathf.Abs(sliderMoved) < SliderDeadBand && target > 0f && target < 1f) sliderMoved = 0f; // 端に着いたときは揃える
+                CursorX += sliderMoved;
+                Speed = dt > 0 ? Mathf.Abs(sliderMoved) / dt : 0f;
+                return;
+            }
+
+            // delta は、このフレームの間にマウスが動いた量（ピクセル）。つながっているマウス全部を足す
             float deltaX = 0f;
             foreach (var device in InputSystem.devices)
             {
                 if (device is Mouse m) deltaX += m.delta.ReadValue().x;
             }
             float moved = deltaX / _pixelsPerLane;
-            float dt = Time.unscaledDeltaTime;
             CursorX = Mathf.Clamp01(CursorX + moved);
             Speed = dt > 0 ? Mathf.Abs(moved) / dt : 0f;
         }
@@ -134,6 +163,35 @@ namespace LunarTrails.Runtime.Input
             var result = new List<double>(_clicks);
             _clicks.Clear();
             return result;
+        }
+
+        /// <summary>
+        /// スライダーの横軸（-1 = 左、+1 = 右）を読む。ジョイスティック（専用コントローラーはこれ）を先に見て、なければゲームパッドの左スティック。
+        /// </summary>
+        internal static bool TryReadSlider(out float x)
+        {
+            var joystick = Joystick.current;
+            if (joystick != null && joystick.stick != null)
+            {
+                x = joystick.stick.x.ReadValue();
+                return true;
+            }
+            var gamepad = Gamepad.current;
+            if (gamepad != null)
+            {
+                x = gamepad.leftStick.x.ReadValue();
+                return true;
+            }
+            x = 0f;
+            return false;
+        }
+
+        /// <summary>スライダーとして読むデバイスの名前（なければ「なし」）。設定画面の表示用。</summary>
+        public static string SliderDeviceName()
+        {
+            if (Joystick.current != null) return Joystick.current.displayName;
+            if (Gamepad.current != null) return Gamepad.current.displayName;
+            return "なし";
         }
 
         public void Clear()

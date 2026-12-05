@@ -237,6 +237,14 @@ namespace LunarTrails.Core.Tests
         }
 
         [Test]
+        public void Slider_DefaultIsOff()
+        {
+            var s = new GameSettings();
+            Assert.IsFalse(s.sliderEnabled);
+            Assert.IsFalse(s.sliderInvert);
+        }
+
+        [Test]
         public void SetClickKey_Slot1_IsSet()
         {
             var s = new GameSettings();
