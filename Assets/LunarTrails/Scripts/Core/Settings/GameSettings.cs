@@ -55,15 +55,6 @@ namespace LunarTrails.Core.Settings
         public string clickKey2 = "";
 
         /// <summary>
-        /// レバー（ゲームパッド・ジョイスティックの横軸）でマウスレーンのカーソルを動かすか（初期設定はオフ）。
-        /// オンでも、レバーがつながっていなければマウスで動かす。
-        /// </summary>
-        public bool leverEnabled;
-
-        /// <summary>レバーの向きを逆にするか（右に倒すとカーソルが左へ動く）。</summary>
-        public bool leverInvert;
-
-        /// <summary>
         /// 値を正しい範囲に直す。キー 1 の配置がおかしい（数が違う、空、重複）ときはキー 1・2 とも初期配置に戻す。
         /// キー 2 は、数が違えば全部なしにし、ほかで使われているキーと重なるものは外す。
         /// </summary>

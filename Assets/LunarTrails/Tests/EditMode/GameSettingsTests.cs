@@ -228,15 +228,12 @@ namespace LunarTrails.Core.Tests
             Assert.AreEqual("", s.clickKey);
         }
 
-        // ---- クリックの代わりのキー 2 つ目・レバー ----
+        // ---- クリックの代わりのキー 2 つ目 ----
 
         [Test]
-        public void ClickKey2_AndLever_DefaultIsOff()
+        public void ClickKey2_DefaultIsNone()
         {
-            var s = new GameSettings();
-            Assert.AreEqual("", s.clickKey2);
-            Assert.IsFalse(s.leverEnabled);
-            Assert.IsFalse(s.leverInvert);
+            Assert.AreEqual("", new GameSettings().clickKey2);
         }
 
         [Test]
