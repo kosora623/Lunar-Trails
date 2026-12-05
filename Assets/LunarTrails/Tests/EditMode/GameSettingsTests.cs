@@ -227,5 +227,77 @@ namespace LunarTrails.Core.Tests
             s.Sanitize();
             Assert.AreEqual("", s.clickKey);
         }
+
+        // ---- クリックの代わりのキー 2 つ目 ----
+
+        [Test]
+        public void ClickKey2_DefaultIsNone()
+        {
+            Assert.AreEqual("", new GameSettings().clickKey2);
+        }
+
+        [Test]
+        public void Slider_DefaultIsOff()
+        {
+            var s = new GameSettings();
+            Assert.IsFalse(s.sliderEnabled);
+            Assert.IsFalse(s.sliderInvert);
+        }
+
+        [Test]
+        public void SetClickKey_Slot1_IsSet()
+        {
+            var s = new GameSettings();
+            Assert.IsTrue(s.SetClickKey(0, "V"));
+            Assert.IsTrue(s.SetClickKey(1, "N"));
+            Assert.AreEqual("V", s.clickKey);
+            Assert.AreEqual("N", s.clickKey2);
+            CollectionAssert.AreEqual(new[] { "V", "N" }, s.ClickKeys());
+        }
+
+        [Test]
+        public void SetClickKey_SameAsOtherSlot_Swaps()
+        {
+            var s = new GameSettings();
+            s.SetClickKey(0, "V");
+            s.SetClickKey(1, "N");
+            Assert.IsTrue(s.SetClickKey(1, "V"));
+            Assert.AreEqual("N", s.clickKey);
+            Assert.AreEqual("V", s.clickKey2);
+        }
+
+        [Test]
+        public void SetClickKey_Slot1_LaneKey_IsRefused()
+        {
+            var s = new GameSettings();
+            Assert.IsFalse(s.SetClickKey(1, "K"));
+            Assert.AreEqual("", s.clickKey2);
+        }
+
+        [Test]
+        public void SetLaneKey_ToClickKey2_RemovesClickKey2()
+        {
+            var s = new GameSettings();
+            s.SetClickKey(1, "N");
+            s.SetLaneKey(5, 1, "N");
+            Assert.AreEqual("", s.clickKey2);
+        }
+
+        [Test]
+        public void Sanitize_ClickKey2_UsedByLaneOrDuplicate_IsRemoved()
+        {
+            var s = new GameSettings { clickKey2 = "S" };
+            s.Sanitize();
+            Assert.AreEqual("", s.clickKey2);
+
+            s = new GameSettings { clickKey = "V", clickKey2 = "V" };
+            s.Sanitize();
+            Assert.AreEqual("V", s.clickKey);
+            Assert.AreEqual("", s.clickKey2);
+
+            s = new GameSettings { clickKey2 = null };
+            s.Sanitize();
+            Assert.AreEqual("", s.clickKey2);
+        }
     }
 }
