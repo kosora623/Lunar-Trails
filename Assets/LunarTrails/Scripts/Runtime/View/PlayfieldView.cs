@@ -18,7 +18,8 @@ namespace LunarTrails.Runtime.View
     public sealed class PlayfieldView : MonoBehaviour
     {
         // ===== 配置（ワールド座標の単位） =====
-        private const float KeyLaneWidth = 1f;
+        // キーレーンは試遊で「狭くて見づらい」と言われたので 1 → 1.5 に広げた（マウスレーンはそのまま）
+        private const float KeyLaneWidth = 1.5f;
         private const float MouseLaneWidth = 4f;
         private const float LaneLength = 40f;
         private const float NoteThickness = 0.1f;
