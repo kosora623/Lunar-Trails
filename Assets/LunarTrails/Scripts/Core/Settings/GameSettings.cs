@@ -31,35 +31,98 @@ namespace LunarTrails.Core.Settings
         /// <summary>マウス感度：カーソルがマウスレーンの端から端まで動くのに必要なマウスの移動量（ピクセル）。小さいほど敏感。</summary>
         public float pixelsPerLane = 500f;
 
-        /// <summary>6 つのキーレーンのキー（左から）</summary>
+        /// <summary>6 つのキーレーンのキー（左から）。キー 1（必ずある）。</summary>
         public string[] laneKeys = (string[])DefaultLaneKeys.Clone();
 
-        /// <summary>値を正しい範囲に直す。キー配置がおかしい（数が違う、空、重複）ときは初期配置に戻す。</summary>
+        /// <summary>
+        /// 6 つのキーレーンの 2 つ目のキー（左から）。空文字なら割り当てなし。
+        /// 1 つのレーンを 2 本の指で交互に叩けるようにするためのもの（初期設定はなし）。
+        /// </summary>
+        /// <remarks>JsonUtility は配列の配列を保存できないので、キー 1 とは別の配列で持つ。</remarks>
+        public string[] laneKeys2 = NoSecondKeys();
+
+        /// <summary>
+        /// 値を正しい範囲に直す。キー 1 の配置がおかしい（数が違う、空、重複）ときはキー 1・2 とも初期配置に戻す。
+        /// キー 2 は、数が違えば全部なしにし、ほかで使われているキーと重なるものは外す。
+        /// </summary>
         public void Sanitize()
         {
             offsetMs = Math.Max(PlayerOffset.MinMs, Math.Min(PlayerOffset.MaxMs, offsetMs));
             scrollSpeed = Clamp(scrollSpeed, MinScrollSpeed, MaxScrollSpeed, 16f);
             pixelsPerLane = Clamp(pixelsPerLane, MinPixelsPerLane, MaxPixelsPerLane, 500f);
 
-            if (!IsValidKeys(laneKeys)) laneKeys = (string[])DefaultLaneKeys.Clone();
+            if (!IsValidKeys(laneKeys))
+            {
+                laneKeys = (string[])DefaultLaneKeys.Clone();
+                laneKeys2 = NoSecondKeys();
+            }
+
+            if (laneKeys2 == null || laneKeys2.Length != DefaultLaneKeys.Length) laneKeys2 = NoSecondKeys();
+            var used = new HashSet<string>(laneKeys);
+            for (int lane = 0; lane < laneKeys2.Length; lane++)
+            {
+                if (laneKeys2[lane] == null || !used.Add(laneKeys2[lane])) laneKeys2[lane] = "";
+            }
+        }
+
+        /// <summary>レーン lane に割り当てられているキー（キー 1、あればキー 2）。</summary>
+        public IEnumerable<string> KeysOf(int lane)
+        {
+            yield return laneKeys[lane];
+            if (!string.IsNullOrEmpty(laneKeys2[lane])) yield return laneKeys2[lane];
         }
 
         /// <summary>
-        /// レーン lane のキーを key に変える。別のレーンが同じキーを使っていたら、そのレーンと入れ替える（重複を作らない）。
+        /// レーン lane のキー 1 を key に変える。別の場所で同じキーを使っていたら、そこと入れ替える（重複を作らない）。
         /// </summary>
-        public void SetLaneKey(int lane, string key)
+        public bool SetLaneKey(int lane, string key) => SetLaneKey(lane, 0, key);
+
+        /// <summary>
+        /// レーン lane のキー（slot 0 = キー 1、1 = キー 2）を key に変える。
+        /// 別の場所で同じキーを使っていたら、そこと入れ替える（重複を作らない）。
+        /// 入れ替えるとどこかのキー 1 が空になってしまうとき（空のキー 2 に、別のレーンのキー 1 を割り当てる）は、
+        /// 何も変えずに false を返す。
+        /// </summary>
+        public bool SetLaneKey(int lane, int slot, string key)
         {
-            if (lane < 0 || lane >= laneKeys.Length || string.IsNullOrEmpty(key)) return;
-            int other = Array.IndexOf(laneKeys, key);
-            if (other >= 0 && other != lane) laneKeys[other] = laneKeys[lane];
-            laneKeys[lane] = key;
+            if (lane < 0 || lane >= laneKeys.Length || slot < 0 || slot > 1 || string.IsNullOrEmpty(key)) return false;
+            string[] target = slot == 0 ? laneKeys : laneKeys2;
+            string old = target[lane];
+
+            int otherLane = Array.IndexOf(laneKeys, key);
+            if (otherLane >= 0 && !(slot == 0 && otherLane == lane))
+            {
+                if (string.IsNullOrEmpty(old)) return false;
+                laneKeys[otherLane] = old;
+            }
+            else
+            {
+                otherLane = Array.IndexOf(laneKeys2, key);
+                if (otherLane >= 0 && !(slot == 1 && otherLane == lane)) laneKeys2[otherLane] = old ?? "";
+            }
+            target[lane] = key;
+            return true;
+        }
+
+        /// <summary>レーン lane のキー 2 を外す。</summary>
+        public void ClearSecondKey(int lane)
+        {
+            if (lane >= 0 && lane < laneKeys2.Length) laneKeys2[lane] = "";
         }
 
         public GameSettings Clone()
         {
             var copy = (GameSettings)MemberwiseClone();
             copy.laneKeys = (string[])laneKeys.Clone();
+            copy.laneKeys2 = (string[])laneKeys2.Clone();
             return copy;
+        }
+
+        private static string[] NoSecondKeys()
+        {
+            var keys = new string[DefaultLaneKeys.Length];
+            for (int i = 0; i < keys.Length; i++) keys[i] = "";
+            return keys;
         }
 
         private static float Clamp(float value, float min, float max, float fallback)

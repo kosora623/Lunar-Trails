@@ -74,5 +74,106 @@ namespace LunarTrails.Core.Tests
             s.SetLaneKey(0, "A");
             Assert.AreEqual("S", GameSettings.DefaultLaneKeys[0]);
         }
+
+        // ---- キー 2（1 レーンに 2 つ目のキー） ----
+
+        [Test]
+        public void SecondKeys_DefaultIsNone()
+        {
+            var s = new GameSettings();
+            CollectionAssert.AreEqual(new[] { "", "", "", "", "", "" }, s.laneKeys2);
+            CollectionAssert.AreEqual(new[] { "S" }, s.KeysOf(0));
+        }
+
+        [Test]
+        public void SetSecondKey_NewKey_AddsToLane()
+        {
+            var s = new GameSettings();
+            Assert.IsTrue(s.SetLaneKey(0, 1, "A"));
+            Assert.AreEqual("A", s.laneKeys2[0]);
+            CollectionAssert.AreEqual(new[] { "S", "A" }, s.KeysOf(0));
+        }
+
+        [Test]
+        public void SetSecondKey_UsedAsAnotherSecondKey_Moves()
+        {
+            var s = new GameSettings();
+            s.SetLaneKey(0, 1, "A");
+            s.SetLaneKey(1, 1, "A");
+            Assert.AreEqual("", s.laneKeys2[0]);
+            Assert.AreEqual("A", s.laneKeys2[1]);
+        }
+
+        [Test]
+        public void SetSecondKey_OtherLanesFirstKey_SwapsWhenSecondKeyExists()
+        {
+            var s = new GameSettings();
+            s.SetLaneKey(0, 1, "A");
+            Assert.IsTrue(s.SetLaneKey(0, 1, "D"));
+            Assert.AreEqual("D", s.laneKeys2[0]);
+            Assert.AreEqual("A", s.laneKeys[1]);
+        }
+
+        [Test]
+        public void SetSecondKey_OtherLanesFirstKey_RefusedWhenItWouldLeaveFirstKeyEmpty()
+        {
+            var s = new GameSettings();
+            Assert.IsFalse(s.SetLaneKey(0, 1, "D"));
+            CollectionAssert.AreEqual(GameSettings.DefaultLaneKeys, s.laneKeys);
+            Assert.AreEqual("", s.laneKeys2[0]);
+        }
+
+        [Test]
+        public void SetFirstKey_UsedAsSecondKey_Swaps()
+        {
+            var s = new GameSettings();
+            s.SetLaneKey(1, 1, "A");
+            s.SetLaneKey(0, "A");
+            Assert.AreEqual("A", s.laneKeys[0]);
+            Assert.AreEqual("S", s.laneKeys2[1]);
+        }
+
+        [Test]
+        public void ClearSecondKey_RemovesIt()
+        {
+            var s = new GameSettings();
+            s.SetLaneKey(2, 1, "A");
+            s.ClearSecondKey(2);
+            Assert.AreEqual("", s.laneKeys2[2]);
+        }
+
+        [Test]
+        public void Sanitize_SecondKeysWrongLength_BecomeNone()
+        {
+            var s = new GameSettings { laneKeys2 = new[] { "A" } };
+            s.Sanitize();
+            CollectionAssert.AreEqual(new[] { "", "", "", "", "", "" }, s.laneKeys2);
+        }
+
+        [Test]
+        public void Sanitize_SecondKeysOverlapping_AreRemoved()
+        {
+            // D はレーン 2 のキー 1、A は 2 回使われている
+            var s = new GameSettings { laneKeys2 = new[] { "D", "A", "A", null, "", "Space" } };
+            s.Sanitize();
+            CollectionAssert.AreEqual(new[] { "", "A", "", "", "", "Space" }, s.laneKeys2);
+        }
+
+        [Test]
+        public void Sanitize_OldSaveWithoutSecondKeys_Works()
+        {
+            var s = new GameSettings { laneKeys2 = null };
+            s.Sanitize();
+            Assert.AreEqual(6, s.laneKeys2.Length);
+        }
+
+        [Test]
+        public void Clone_DoesNotShareSecondKeys()
+        {
+            var s = new GameSettings();
+            var copy = s.Clone();
+            copy.SetLaneKey(0, 1, "A");
+            Assert.AreEqual("", s.laneKeys2[0]);
+        }
     }
 }

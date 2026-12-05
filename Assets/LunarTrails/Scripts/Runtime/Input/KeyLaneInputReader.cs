@@ -33,23 +33,35 @@ namespace LunarTrails.Runtime.Input
     /// </remarks>
     public sealed class KeyLaneInputReader : MonoBehaviour
     {
-        // 企画書の決定事項 5：初期設定は S D F と J K L。設定画面ができたらそこから差し替える。
+        // 企画書の決定事項 5：初期設定は S D F と J K L。設定画面の値は SetLaneKeys で差し替える。
         [SerializeField]
         private Key[] _laneKeys = { Key.S, Key.D, Key.F, Key.J, Key.K, Key.L };
+
+        // 各レーンの 2 つ目のキー（None なら割り当てなし）。1 つのレーンを 2 本の指で交互に叩くためのもの。
+        [SerializeField]
+        private Key[] _secondKeys = { Key.None, Key.None, Key.None, Key.None, Key.None, Key.None };
 
         private readonly List<KeyPress> _buffer = new List<KeyPress>();
 
         public IReadOnlyList<Key> LaneKeys => _laneKeys;
 
+        public IReadOnlyList<Key> SecondKeys => _secondKeys;
+
         /// <summary>
-        /// キー配置を変える。名前は Input System の Key の名前（"S" や "Space" など）。読めない名前のレーンは今のキーのまま。
+        /// キー配置を変える。名前は Input System の Key の名前（"S" や "Space" など）。
+        /// キー 1 は読めない名前のレーンだと今のキーのまま。キー 2 は空や読めない名前なら割り当てなしになる。
         /// </summary>
-        public void SetLaneKeys(IReadOnlyList<string> keyNames)
+        public void SetLaneKeys(IReadOnlyList<string> keyNames, IReadOnlyList<string> secondKeyNames = null)
         {
             for (int lane = 0; lane < _laneKeys.Length && lane < keyNames.Count; lane++)
             {
                 if (Enum.TryParse(keyNames[lane], out Key key) && key != Key.None)
                     _laneKeys[lane] = key;
+            }
+            for (int lane = 0; lane < _secondKeys.Length; lane++)
+            {
+                string name = secondKeyNames != null && lane < secondKeyNames.Count ? secondKeyNames[lane] : null;
+                _secondKeys[lane] = !string.IsNullOrEmpty(name) && Enum.TryParse(name, out Key key) ? key : Key.None;
             }
         }
 
@@ -61,7 +73,9 @@ namespace LunarTrails.Runtime.Input
         public bool IsHeld(int lane)
         {
             var keyboard = Keyboard.current;
-            return keyboard != null && keyboard[_laneKeys[lane]].isPressed;
+            if (keyboard == null) return false;
+            return keyboard[_laneKeys[lane]].isPressed
+                || (_secondKeys[lane] != Key.None && keyboard[_secondKeys[lane]].isPressed);
         }
 
         /// <summary>溜まっている入力を捨てる（やり直しのとき用）。</summary>
@@ -82,17 +96,22 @@ namespace LunarTrails.Runtime.Input
 
             for (int lane = 0; lane < _laneKeys.Length; lane++)
             {
-                KeyControl key = keyboard[_laneKeys[lane]];
-
-                // onEvent はイベントが反映される前に呼ばれるので、
-                // ReadValue() が「直前の状態」、ReadValueFromEvent が「このイベント後の状態」になる。
-                if (!key.ReadValueFromEvent(eventPtr, out float next)) continue;
-                bool wasUp = !key.IsValueConsideredPressed(key.ReadValue());
-                bool isDown = key.IsValueConsideredPressed(next);
-
-                if (wasUp && isDown)
+                // 同じレーンの 2 つのキーは別々に数える（片方を押したまま、もう片方で叩いても 1 回の入力になる）
+                if (WasPressedInEvent(keyboard[_laneKeys[lane]], eventPtr))
+                    _buffer.Add(new KeyPress(lane, eventPtr.time));
+                if (_secondKeys[lane] != Key.None && WasPressedInEvent(keyboard[_secondKeys[lane]], eventPtr))
                     _buffer.Add(new KeyPress(lane, eventPtr.time));
             }
+        }
+
+        private static bool WasPressedInEvent(KeyControl key, InputEventPtr eventPtr)
+        {
+            // onEvent はイベントが反映される前に呼ばれるので、
+            // ReadValue() が「直前の状態」、ReadValueFromEvent が「このイベント後の状態」になる。
+            if (!key.ReadValueFromEvent(eventPtr, out float next)) return false;
+            bool wasUp = !key.IsValueConsideredPressed(key.ReadValue());
+            bool isDown = key.IsValueConsideredPressed(next);
+            return wasUp && isDown;
         }
     }
 }

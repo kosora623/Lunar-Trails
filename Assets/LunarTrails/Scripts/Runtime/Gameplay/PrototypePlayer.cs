@@ -206,7 +206,7 @@ namespace LunarTrails.Runtime.Gameplay
             _offset.Milliseconds = settings.offsetMs;
             _view.ScrollSpeed = settings.scrollSpeed;
             _mouse.PixelsPerLane = settings.pixelsPerLane;
-            _input.SetLaneKeys(settings.laneKeys);
+            _input.SetLaneKeys(settings.laneKeys, settings.laneKeys2);
         }
 
         public GameSettings CurrentSettings => _settings;
