@@ -76,7 +76,8 @@ fader_hole_spacing = 120; // スライドボリュームを留めるネジ穴の
 mouse_w = 34;            // マウス型のつまみの幅（左右）
 mouse_l = 44;            // 同じく長さ（前後）
 mouse_h = 20;            // 同じく高さ
-mouse_button = false;    // つまみの上にもクリックのスイッチ（MX）を入れるか（配線がつまみと一緒に動く）
+mouse_button = true;     // つまみの上にクリックのスイッチ（MX）を入れる（配線はつまみと一緒に動く）
+rail_bottom_buttons = false; // キーの手前（親指の位置）にもクリックのボタンを付けるか
 
 /* [Pico] */
 pico_x = center == "rail" ? 75 : 60;             // Pico を置く左右の位置（右のキーの下）
@@ -129,7 +130,8 @@ module top_plate() {
     difference() {
         rounded_box(W, y_front, y_back, top_t, corner_r);
         for (s = [-1, 1], x = key_xs()) translate([s * x, 0, 0]) switch_hole("mx");
-        for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
+        if (center != "rail" || rail_bottom_buttons)
+            for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
         if (center == "rail") {
             rail_len = rail_travel + mouse_w + 12;
             // レーン（角の丸い長円）を彫る
@@ -356,7 +358,7 @@ module assembly() {
     color("silver", 0.6) translate([0, 0, tray_h]) top_plate();
     if (center == "rail") {
         color("gold") translate([22, rail_y, H - rail_depth + 0.5]) rail_mouse();
-        if (mouse_button) color("dimgray") translate([22 - 9, rail_y - 4 - 9, H - rail_depth + mouse_h - 1]) cube([18, 18, 6]);
+        if (mouse_button) color("skyblue") translate([22 - 8, rail_y - 4 - 8, H - rail_depth + mouse_h - 2]) cube([16, 16, 5]);
     } else if (center == "crescent") {
         a = 20; // 少し右に動かした状態
         color("orange") translate([0, orbit_pivot_y, orbit_arm_z]) rotate([0, 0, -90 + a]) orbit_arm();
@@ -371,7 +373,7 @@ module assembly() {
     }
     // キーの位置の目印
     for (s = [-1, 1], x = key_xs()) color("white") translate([s * x - 9, -9, H]) cube([18, 18, 8]);
-    for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
+    if (center != "rail" || rail_bottom_buttons) for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
 }
 
 if (part == "top") top_plate();
