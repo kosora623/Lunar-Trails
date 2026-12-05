@@ -15,6 +15,7 @@ namespace LunarTrails.Runtime.Input
     /// Esc キーで固定を外し、ゲーム画面をクリックするとまた固定する。
     ///
     /// クリックの時刻は、キー入力と同じく Input System のイベントの時刻を使う（左右のボタンは区別しない）。
+    /// 設定で「クリックの代わりのキー」を決めていれば、そのキーもクリック（押し続けるとボタンを押したまま）として扱う。
     /// 位置と速さは毎フレームの移動量から計算する。
     /// </remarks>
     [DefaultExecutionOrder(-100)] // ゲーム進行より先に、このフレームのカーソル位置を計算しておく
@@ -24,6 +25,7 @@ namespace LunarTrails.Runtime.Input
         [SerializeField] private float _pixelsPerLane = 500f;
 
         private readonly List<double> _clicks = new List<double>();
+        private Key _clickKey = Key.None; // クリックの代わりのキー（None ならなし）
 
         /// <summary>カーソルのマウスレーン内の位置（0 = 左端、1 = 右端）</summary>
         public float CursorX { get; private set; } = 0.5f;
@@ -56,8 +58,16 @@ namespace LunarTrails.Runtime.Input
             get
             {
                 var mouse = Mouse.current;
-                return mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed);
+                if (mouse != null && (mouse.leftButton.isPressed || mouse.rightButton.isPressed)) return true;
+                var keyboard = Keyboard.current;
+                return _clickKey != Key.None && keyboard != null && keyboard[_clickKey].isPressed;
             }
+        }
+
+        /// <summary>クリックの代わりのキーを決める。名前は Input System の Key の名前。空や読めない名前ならなし。</summary>
+        public void SetClickKey(string keyName)
+        {
+            _clickKey = !string.IsNullOrEmpty(keyName) && System.Enum.TryParse(keyName, out Key key) ? key : Key.None;
         }
 
         private void OnEnable()
@@ -110,11 +120,18 @@ namespace LunarTrails.Runtime.Input
 
         private void OnInputEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!(device is Mouse mouse)) return;
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
 
-            if (WasPressedInEvent(mouse.leftButton, eventPtr) || WasPressedInEvent(mouse.rightButton, eventPtr))
-                _clicks.Add(eventPtr.time);
+            if (device is Mouse mouse)
+            {
+                if (WasPressedInEvent(mouse.leftButton, eventPtr) || WasPressedInEvent(mouse.rightButton, eventPtr))
+                    _clicks.Add(eventPtr.time);
+            }
+            else if (device is Keyboard keyboard && _clickKey != Key.None)
+            {
+                if (WasPressedInEvent(keyboard[_clickKey], eventPtr))
+                    _clicks.Add(eventPtr.time);
+            }
         }
 
         // onEvent はイベントが反映される前に呼ばれるので、ReadValue() が直前の状態になる

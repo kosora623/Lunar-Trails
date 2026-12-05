@@ -88,7 +88,25 @@ namespace LunarTrails.Core.Tests
 
             var results = judge.Update(1.02, 0.5f, 6f);
             Assert.AreEqual(Judgement.PerfectPlus, results[0].Judgement);
-            Assert.AreEqual(0.02, results[0].OffsetSeconds.Value, 1e-9);
+        }
+
+        [Test]
+        public void フリックは判定幅の端でも取れればPERFECTプラス()
+        {
+            var judge = new MouseLaneJudge(ChartOf(Flick(1)));
+            var results = judge.Update(1.09, 0.5f, 100f); // HIT の範囲（±100ms）の端のほう
+            Assert.AreEqual(Judgement.PerfectPlus, results[0].Judgement);
+            Assert.IsNull(results[0].OffsetSeconds, "ずれは出さない（トラックと同じ）");
+        }
+
+        [Test]
+        public void フリックを4段階にする設定ではずれで判定が決まる()
+        {
+            var settings = new MouseJudgeSettings { FlickAlwaysPerfect = false };
+            var judge = new MouseLaneJudge(ChartOf(Flick(1)), settings: settings);
+            var results = judge.Update(1.09, 0.5f, 100f);
+            Assert.AreEqual(Judgement.Hit, results[0].Judgement);
+            Assert.AreEqual(0.09, results[0].OffsetSeconds.Value, 1e-9);
         }
 
         [Test]
