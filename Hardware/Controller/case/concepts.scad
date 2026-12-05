@@ -13,11 +13,15 @@ module keycap(h = 8, c = "white") color(c) translate([-9, -9, 0]) hull() {
     translate([1.8, 1.8, h - 0.1]) cube([14.4, 14.4, 0.1]);
 }
 
+// 押せるマウス型つまみ：下が台、上半分が押せるカバー（継ぎ目の線）
 module mouse_knob(w = 36, l = 50, h = 18) {
-    color(cream) intersection() {
+    split = h * 0.42;
+    module body() intersection() {
         scale([w / 2, l / 2, h]) sphere(r = 1, $fn = 96);
         translate([-w, -l, 0]) cube([2 * w, 2 * l, h + 1]);
     }
+    color(dark) intersection() { body(); translate([-w, -l, 0]) cube([2 * w, 2 * l, split]); }
+    color(cream) intersection() { body(); translate([-w, -l, split + 0.8]) cube([2 * w, 2 * l, h]); }
 }
 
 module thumb_bar(len = 44, w = 16, h = 5, ang = 0) color(cream) rotate([0, 0, ang])
@@ -66,7 +70,7 @@ module slim() {
     color([0.3, 0.31, 0.35]) translate([0, 34, H + 0.6]) rbox(160, 30, 0.6, 15);
     color([0.1, 0.1, 0.12]) translate([-52, 32.5, H + 0.7]) cube([104, 3, 0.6]);
     // 平たい月のつまみ
-    translate([22, 34, H + 1]) color(cream) scale([1, 1, 0.32]) sphere(d = 30, $fn = 96);
+    translate([22, 34, H + 1]) mouse_knob(32, 42, 11);
     for (s = [-1, 1], i = [0 : 2]) translate([s * (30 + i * 20), -6, H + 1]) keycap(3.5, [0.95, 0.95, 0.96]);
     for (s = [-1, 1]) translate([s * 30, -36, H + 1]) thumb_bar(46, 14, 2.5, s * -6);
 }
