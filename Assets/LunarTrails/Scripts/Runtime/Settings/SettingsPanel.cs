@@ -14,6 +14,8 @@ namespace LunarTrails.Runtime.Settings
     /// <remarks>
     /// ↑↓ で項目、←→ で値（Shift で大きく）、キー配置は Enter を押してから割り当てたいキーを押す。
     /// キーは 1 レーンに 2 つまで割り当てられる。キーの行では ←→ でキー 1 とキー 2 を選び、Delete（Backspace）でキー 2 を外す。
+    /// クリックの代わりのキーも 2 つまで。←→ で 1 つ目と 2 つ目を選び、Delete で選んでいる方を外す。
+    /// レバー（専用コントローラーなど）の行は ←→ でオン・オフ、向きの行は ←→ で通常・逆を切り替える。
     /// 値は変えるたびに反映して保存する。
     /// </remarks>
     public sealed class SettingsPanel
@@ -24,7 +26,9 @@ namespace LunarTrails.Runtime.Settings
         private const int ItemSensitivity = 2;
         private const int ItemFirstKey = 3;
         private const int ItemClickKey = ItemFirstKey + 6;
-        private const int ItemReset = ItemClickKey + 1;
+        private const int ItemLever = ItemClickKey + 1;
+        private const int ItemLeverInvert = ItemLever + 1;
+        private const int ItemReset = ItemLeverInvert + 1;
         private const int ItemCount = ItemReset + 1;
 
         private readonly Func<GameSettings> _current;
@@ -79,7 +83,7 @@ namespace LunarTrails.Runtime.Settings
                     string name = key.keyCode.ToString();
                     if (_rebindingLane == ClickKeyLane)
                     {
-                        if (settings.SetClickKey(name)) Commit(settings);
+                        if (settings.SetClickKey(_slot, name)) Commit(settings);
                         else _notice = $"{name} はレーンのキーに使っているので、クリックの代わりのキーにはできません";
                     }
                     else if (settings.SetLaneKey(_rebindingLane, _slot, name))
@@ -104,7 +108,7 @@ namespace LunarTrails.Runtime.Settings
             bool big = keyboard.shiftKey.isPressed;
             bool enter = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
 
-            if (direction != 0 && OnKeyRow)
+            if (direction != 0 && (OnKeyRow || _index == ItemClickKey))
             {
                 _slot = direction < 0 ? 0 : 1;
             }
@@ -115,6 +119,8 @@ namespace LunarTrails.Runtime.Settings
                     case ItemOffset: settings.offsetMs += direction * (big ? 10 : 1); break;
                     case ItemScrollSpeed: settings.scrollSpeed += direction * (big ? 5f : 1f); break;
                     case ItemSensitivity: settings.pixelsPerLane += direction * (big ? 100f : 25f); break;
+                    case ItemLever: settings.leverEnabled = !settings.leverEnabled; break;
+                    case ItemLeverInvert: settings.leverInvert = !settings.leverInvert; break;
                 }
                 Commit(settings);
             }
@@ -143,7 +149,7 @@ namespace LunarTrails.Runtime.Settings
             }
             if (_index == ItemClickKey && (keyboard.deleteKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame))
             {
-                settings.SetClickKey("");
+                settings.SetClickKey(_slot, "");
                 Commit(settings);
             }
             return false;
@@ -188,12 +194,33 @@ namespace LunarTrails.Runtime.Settings
                 }
                 lines.Add(Row(ItemFirstKey + lane, $"レーン {lane + 1} のキー", value));
             }
-            lines.Add(Row(ItemClickKey, "クリックの代わりのキー",
-                _rebindingLane == ClickKeyLane ? "<b>クリックの代わりにしたいキーを押してください（Esc で取り消し）</b>"
-                : string.IsNullOrEmpty(s.clickKey) ? "なし（Enter で割り当て）" : $"{s.clickKey}（Delete で外す）"));
+            string clickValue;
+            if (_rebindingLane == ClickKeyLane)
+            {
+                clickValue = $"<b>{_slot + 1} つ目に割り当てたいキーを押してください（Esc で取り消し）</b>";
+            }
+            else
+            {
+                bool selected = _index == ItemClickKey;
+                string first = string.IsNullOrEmpty(s.clickKey) ? "なし" : s.clickKey;
+                string second = string.IsNullOrEmpty(s.clickKey2) ? "なし" : s.clickKey2;
+                clickValue = $"{Slot(first, selected && _slot == 0)}　/　{Slot(second, selected && _slot == 1)}（Enter で割り当て、Delete で外す）";
+            }
+            lines.Add(Row(ItemClickKey, "クリックの代わりのキー", clickValue));
+            lines.Add(Row(ItemLever, "レバーでカーソルを動かす",
+                (s.leverEnabled ? "オン" : "オフ") + $"（つながっているレバー：{LeverName()}）"));
+            lines.Add(Row(ItemLeverInvert, "レバーの向き", s.leverInvert ? "逆" : "通常"));
             lines.Add(Row(ItemReset, "初期設定に戻す", "Enter"));
             if (_notice != null) lines.Add($"\n{_notice}");
             return string.Join("\n", lines);
+        }
+
+        // レバーとして読むデバイスの名前（MouseLaneInputReader と同じ順で探す）
+        private static string LeverName()
+        {
+            if (Joystick.current != null) return Joystick.current.displayName;
+            if (Gamepad.current != null) return Gamepad.current.displayName;
+            return "なし";
         }
 
         // 選んでいるキーを [ ] で囲む
