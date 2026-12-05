@@ -1,5 +1,5 @@
 // Lunar Trails 専用コントローラー：見た目の検討用のラフ案（印刷用ではない）
-//   concept = "angled"（ハの字）/ "split"（3 分割）/ "slim"（薄型）/ "glow"（光る軌道）
+//   concept = "lunatore"（A をルナトレらしく）/ "angled"（ハの字）/ "split"（3 分割）/ "slim"（薄型）/ "glow"（光る軌道）
 concept = "angled";
 
 $fn = 64;
@@ -45,6 +45,70 @@ module angled() {
         for (i = [-1 : 1]) translate([s * i * 22, i == 0 ? 3 : 0, 0]) keycap(); // 中指の位置を少し奥へ
         translate([-s * 14, -26, 0]) thumb_bar(42, 15, 5, s * 6);
     }
+}
+
+// ---- A をルナトレらしく：宇宙の黒い本体、奥の縁は月の輪郭の弧、つまみの後ろに光の軌跡（トレイル） ----
+space = [0.07, 0.08, 0.13];
+pearl = [0.95, 0.94, 0.9];
+regolith = [0.52, 0.53, 0.58];
+trail = [0.45, 0.88, 1.0];
+
+module lunatore_2d() {
+    // 手前は手のひらの台、奥は大きな円（月の縁）で切る
+    intersection() {
+        hull() {
+            translate([0, 30]) offset(r = 14) square([206 - 28, 74 - 28], center = true);
+            translate([0, -42]) offset(r = 24) square([176 - 48, 60 - 48], center = true);
+        }
+        translate([0, -260]) circle(r = 340, $fn = 400);
+    }
+}
+module lunatore_outline(H) linear_extrude(height = H) lunatore_2d();
+
+module luna_knob_body() intersection() { scale([16, 19, 12]) sphere(r = 1, $fn = 120); translate([-40, -40, 0]) cube([80, 80, 20]); }
+
+module lunatore() {
+    H = 30; tilt = 12; knob_x = 24; rail_y = 48;
+    color(space) lunatore_outline(H);
+    // 天板のふちに細い光の線（軌道）
+    color(trail) translate([0, 0, H + 0.02]) linear_extrude(height = 0.3) difference() {
+        lunatore_2d();
+        offset(r = -1.2) lunatore_2d();
+    }
+    // 手のひらの台：月面の色、浅いクレーター
+    for (sx = [-1, 1]) translate([sx * 50, -50, H - 2.2]) color(regolith) difference() {
+        scale([1, 0.62, 0.13]) sphere(r = 36, $fn = 96);
+        for (c = [[sx * 8, 6, 3.4, 7], [-sx * 12, -4, 3.6, 5], [sx * 18, -9, 3.3, 3.5], [-sx * 2, -12, 3.5, 4]])
+            translate([c[0], c[1], c[2] + c[3] * 0.85]) sphere(r = c[3], $fn = 48);
+    }
+    // レーン：黒い溝に、つまみの通ったあとが光の軌跡として残る
+    color([0.02, 0.02, 0.04]) translate([0, rail_y, H - 0.4]) rbox(156, 30, 0.8, 15);
+    for (i = [0 : 15]) {
+        x0 = knob_x - 6 - i * 4.2;
+        if (x0 > -60) color([trail[0], trail[1], trail[2], 1 - i / 16]) translate([x0 - 4.2, rail_y - 4, H + 0.45]) cube([4.4, 8, 0.3]);
+    }
+    color([0.3, 0.33, 0.4]) translate([-52, rail_y - 0.6, H + 0.42]) cube([104, 1.2, 0.2]);
+    translate([knob_x, rail_y, H + 0.45]) {
+        // つまみ：満月のような真珠色、上半分が押せる
+        split = 12 * 0.42;
+        color(space) intersection() { luna_knob_body(); translate([-40, -40, 0]) cube([80, 80, split]); }
+        color(trail) intersection() { luna_knob_body(); translate([-40, -40, split]) cube([80, 80, 1.4]); }
+        color(pearl) intersection() { luna_knob_body(); translate([-40, -40, split + 1.4]) cube([80, 80, 20]); }
+    }
+    // キー：黒いキャップの上面だけ淡く光る（押したキーは強く）
+    for (sx = [-1, 1]) translate([sx * 52, 8, H + 0.05]) rotate([0, 0, -sx * tilt]) {
+        for (i = [-1 : 1]) translate([sx * i * 22, i == 0 ? 3 : 0, 0]) {
+            keycap(8, [0.14, 0.16, 0.24]);
+            lit = (sx == 1 && i == -1);
+            color(lit ? trail : [0.55, 0.62, 0.78]) translate([-7, -7, 8]) cube([14, 14, 0.3]);
+        }
+        // 親指バー：三日月の弧のようにゆるく反った、真珠色のバー
+        translate([-sx * 14, -27, 0]) rotate([0, 0, sx * 6]) color(pearl)
+            for (a = [-8 : 2 : 6]) hull() for (b = [a, a + 2]) translate([0, -120, 0]) rotate([0, 0, 90 + b]) translate([120, 0, 0]) cylinder(d = 15, h = 5);
+    }
+    // ロゴ
+    color(pearl) translate([0, -71.6, H / 2 - 3]) rotate([90, 0, 0]) linear_extrude(height = 0.6)
+        text("LUNAR TRAILS", size = 5.2, font = "Noto Sans CJK JP:style=Bold", halign = "center", spacing = 1.35);
 }
 
 // ---- 3 分割：左右の手元と、真ん中のつまみの台。磁石でつなぐ／好きな幅に離して置ける ----
@@ -93,7 +157,8 @@ module glow_concept() {
     for (s = [-1, 1]) translate([s * 30, -32, H + 0.05]) thumb_bar(44, 16, 5, 0);
 }
 
-if (concept == "angled") angled();
+if (concept == "lunatore") lunatore();
+else if (concept == "angled") angled();
 else if (concept == "split") split();
 else if (concept == "slim") slim();
 else glow_concept();
