@@ -63,7 +63,7 @@ orbit_r = 50;            // 回転軸から つまみ までの半径
 orbit_pivot_y = 20;      // 回転軸（ボリューム、軸は上向き）の前後位置。軌道は手前にふくらむ
 orbit_swing = 35;        // 片側に動かせる角度（度）
 orbit_slot_w = 9;        // 軌道の溝の幅
-orbit_puck_d = 22;       // つまみ（平たい円盤）の直径
+orbit_puck_d = 26;       // つまみ（平たい円盤）の直径
 orbit_arm_z = 24;        // 腕の下面の高さ
 
 /* [奥のレーン（rail）] */
@@ -73,11 +73,15 @@ rail_w = 50;             // レーンの幅（前後）
 rail_depth = 2;          // レーンを天板に彫る深さ
 fader_slot_w = 4;        // スライドボリュームのつまみ軸を通す溝
 fader_hole_spacing = 120; // スライドボリュームを留めるネジ穴の間隔。お使いの部品に合わせる
-mouse_w = 34;            // マウス型のつまみの幅（左右）
-mouse_l = 44;            // 同じく長さ（前後）
-mouse_h = 20;            // 同じく高さ
-mouse_button = true;     // つまみの上にクリックのスイッチ（MX）を入れる（配線はつまみと一緒に動く）
-rail_bottom_buttons = false; // キーの手前（親指の位置）にもクリックのボタンを付けるか
+mouse_w = 36;            // マウス型のつまみの幅（左右）
+mouse_l = 50;            // 同じく長さ（前後）
+mouse_h = 18;            // 同じく高さ
+mouse_button = true;     // つまみの上半分を押せるボタンにする（中にマイクロスイッチ。配線はつまみと一緒に動く）
+mouse_split = 0.42;      // つまみの上下の分かれ目（高さに対する割合）
+mouse_gap = 0.8;         // 分かれ目のすき間
+
+// キーの手前のクリック 2 つ。スライダー系（rail / crescent）は、つまみを押すのでなし
+bottom_buttons = !(center == "rail" || center == "crescent");
 
 /* [Pico] */
 pico_x = center == "rail" ? 75 : 60;             // Pico を置く左右の位置（右のキーの下）
@@ -97,7 +101,7 @@ slot_half = lever_depth * tan(lever_swing) + arm_w / 2 / cos(lever_swing) + 1;
 if (center == "lever")
     assert(slot_half + 9 <= lever_half, "レバーの溝がキーの穴にぶつかります。lever_half を広げるか lever_swing を小さくしてください");
 if (center == "crescent")
-    assert(orbit_r * sin(orbit_swing) + orbit_puck_d / 2 + 2 <= click_x - 9, "つまみが下のボタンにぶつかります");
+    assert(!bottom_buttons || orbit_r * sin(orbit_swing) + orbit_puck_d / 2 + 2 <= click_x - 9, "つまみが下のボタンにぶつかります");
 if (center == "trackball") {
     assert((ball_d + 2) / 2 + 9 <= lever_half, "ボールの穴がキーの穴にぶつかります。lever_half を広げてください");
     assert(sensor_pcb_top - sensor_pcb_t >= floor_t + 5, "センサーの下の空きが足りません。tray_h を高くするか ball_above を小さくしてください");
@@ -130,7 +134,7 @@ module top_plate() {
     difference() {
         rounded_box(W, y_front, y_back, top_t, corner_r);
         for (s = [-1, 1], x = key_xs()) translate([s * x, 0, 0]) switch_hole("mx");
-        if (center != "rail" || rail_bottom_buttons)
+        if (bottom_buttons)
             for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
         if (center == "rail") {
             rail_len = rail_travel + mouse_w + 12;
@@ -268,24 +272,39 @@ module lever_knob() {
     }
 }
 
-// マウス型のつまみ。下の溝にスライドボリュームのつまみ軸を差し込む
-module rail_mouse() {
-    difference() {
-        // 卵形の胴：下は平ら
-        intersection() {
-            scale([mouse_w / 2, mouse_l / 2, mouse_h]) sphere(r = 1, $fn = 96);
-            translate([-mouse_w, -mouse_l, 0]) cube([2 * mouse_w, 2 * mouse_l, mouse_h + 1]);
-        }
-        // スライドボリュームの軸（幅 4mm 前後の平たい棒）を差す穴
-        translate([-1, -3, -1]) cube([2, 6, 11]);
-        if (mouse_button) {
-            // 上にスイッチを差す穴（キャップは 1u）と、配線の通り道
-            translate([0, -4, mouse_h - 7]) { translate([-7, -7, 0]) cube([14, 14, 10]); translate([-8, -8, -6]) cube([16, 16, 6.5]); }
-            translate([-3, -mouse_l / 2, 2]) cube([6, mouse_l / 2, 6]);
-        }
-        // 位置の目印の線（てっぺんの奥側）
-        translate([-0.75, mouse_l * 0.18, mouse_h * 0.6]) cube([1.5, mouse_l, mouse_h]);
+// マウス型のつまみ。下の溝にスライドボリュームのつまみ軸を差し込む。
+// mouse_button のときは上半分が押せるカバーになり、手前（-y）側のうすい板でしなって、中のマイクロスイッチを押す
+module mouse_body() {
+    intersection() {
+        scale([mouse_w / 2, mouse_l / 2, mouse_h]) sphere(r = 1, $fn = 120);
+        translate([-mouse_w, -mouse_l, 0]) cube([2 * mouse_w, 2 * mouse_l, mouse_h + 1]);
     }
+}
+
+module rail_mouse_base() {
+    split = mouse_h * mouse_split;
+    difference() {
+        intersection() { mouse_body(); translate([-mouse_w, -mouse_l, 0]) cube([2 * mouse_w, 2 * mouse_l, mouse_button ? split : mouse_h + 1]); }
+        translate([-1, -3, -1]) cube([2, 6, 11]);                    // スライドボリュームの軸
+        if (mouse_button) translate([-6.5, 2, split - 6]) cube([13, 6.5, 7]); // マイクロスイッチ（D2F 相当）の台
+        if (!mouse_button) translate([-0.75, mouse_l * 0.18, mouse_h * 0.6]) cube([1.5, mouse_l, mouse_h]); // 目印
+    }
+}
+
+module rail_mouse_shell() {
+    split = mouse_h * mouse_split + mouse_gap;
+    difference() {
+        intersection() { mouse_body(); translate([-mouse_w, -mouse_l, split]) cube([2 * mouse_w, 2 * mouse_l, mouse_h]); }
+        // 中を空ける（厚さ 1.6mm）
+        translate([0, 0, 0.01]) scale([(mouse_w / 2 - 1.6) / (mouse_w / 2), (mouse_l / 2 - 1.6) / (mouse_l / 2), (mouse_h - 1.6) / mouse_h]) mouse_body();
+        // 位置の目印の線
+        translate([-0.6, mouse_l * 0.12, mouse_h * 0.75]) cube([1.2, mouse_l, mouse_h]);
+    }
+}
+
+module rail_mouse() {
+    rail_mouse_base();
+    if (mouse_button) rail_mouse_shell();
 }
 
 // ---- 出力 ----
@@ -343,26 +362,38 @@ module orbit_arm() {
     }
 }
 
-module orbit_puck() {
+// 三日月の軌道のつまみ：台座の上に、押せる満月のドーム（中にマイクロスイッチ）
+module orbit_puck_base() {
     difference() {
-        union() {
-            cylinder(d = orbit_puck_d, h = 6);
-            translate([0, 0, 6]) scale([1, 1, 0.35]) sphere(d = orbit_puck_d);
-        }
+        cylinder(d = orbit_puck_d, h = 5);
         translate([0, 0, -1]) cylinder(d = 3.2, h = 20);
     }
 }
+
+module orbit_puck_dome() {
+    translate([0, 0, 5 + mouse_gap]) difference() {
+        scale([1, 1, 0.42]) sphere(d = orbit_puck_d - 2, $fn = 96);
+        translate([-orbit_puck_d, -orbit_puck_d, -orbit_puck_d]) cube([2 * orbit_puck_d, 2 * orbit_puck_d, orbit_puck_d]);
+    }
+}
+
+module orbit_puck() { orbit_puck_base(); orbit_puck_dome(); }
 
 module assembly() {
     color("dimgray") bottom_case();
     color("silver", 0.6) translate([0, 0, tray_h]) top_plate();
     if (center == "rail") {
-        color("gold") translate([22, rail_y, H - rail_depth + 0.5]) rail_mouse();
-        if (mouse_button) color("skyblue") translate([22 - 8, rail_y - 4 - 8, H - rail_depth + mouse_h - 2]) cube([16, 16, 5]);
+        translate([22, rail_y, H - rail_depth + 0.5]) {
+            color([0.25, 0.27, 0.35]) rail_mouse_base();
+            if (mouse_button) color([0.93, 0.91, 0.82]) rail_mouse_shell();
+        }
     } else if (center == "crescent") {
         a = 20; // 少し右に動かした状態
         color("orange") translate([0, orbit_pivot_y, orbit_arm_z]) rotate([0, 0, -90 + a]) orbit_arm();
-        color("gold") translate([0, orbit_pivot_y, 0]) rotate([0, 0, -90 + a]) translate([orbit_r, 0, H + 0.5]) orbit_puck();
+        translate([0, orbit_pivot_y, 0]) rotate([0, 0, -90 + a]) translate([orbit_r, 0, H + 0.5]) {
+            color([0.25, 0.27, 0.35]) orbit_puck_base();
+            color([0.93, 0.91, 0.82]) orbit_puck_dome();
+        }
     } else if (center == "lever") {
         // 腕：軸（y 方向）まわりに回る。y = 0 付近が腕の厚さの真ん中
         color("orange") translate([0, arm_t / 2, pivot_z]) rotate([90, 0, 0]) lever_arm();
@@ -373,7 +404,7 @@ module assembly() {
     }
     // キーの位置の目印
     for (s = [-1, 1], x = key_xs()) color("white") translate([s * x - 9, -9, H]) cube([18, 18, 8]);
-    if (center != "rail" || rail_bottom_buttons) for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
+    if (bottom_buttons) for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
 }
 
 if (part == "top") top_plate();
