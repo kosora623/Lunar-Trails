@@ -17,6 +17,14 @@ namespace LunarTrails.Core.Judging
         /// <summary>フリック：成功とみなすカーソルの速さ（1 秒にマウスレーン何本分動いたか）</summary>
         public float FlickSpeedThreshold = 3f;
 
+        /// <summary>
+        /// フリック：判定幅（HIT）の中で払えていれば、ずれに関係なく PERFECT+ にする（トラックと同じ扱い）。
+        /// false にすると、払った瞬間のずれでタップと同じ 4 段階に分ける。
+        /// 試遊で「フリックは全部 PERFECT にしたほうがいい」という声があったので true にしている
+        /// （フリックの時刻はフレーム単位でしか測れず、狙って PERFECT+ を出しにくいため）。
+        /// </summary>
+        public bool FlickAlwaysPerfect = true;
+
         /// <summary>トレイル：途中のチェックを何拍ごとに置くか</summary>
         public double TrailTickBeats = 0.5;
 

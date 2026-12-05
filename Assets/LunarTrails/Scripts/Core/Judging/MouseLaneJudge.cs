@@ -12,7 +12,8 @@ namespace LunarTrails.Core.Judging
     /// - クリック：タイミングよくクリック。カーソルの位置と、左右どちらのボタンかは問わない。判定はタップと同じ 4 段階。
     /// - トラック：ノーツの時刻の前後 TrackWindow のうちに、カーソルが重なっていれば PERFECT+、なければ MISS。
     /// - フリック：判定幅（HIT）の中で、カーソルが FlickSpeedThreshold 以上の速さで動いた最初のフレームで判定。
-    ///   方向と位置は問わない。ずれはそのフレームの時刻で測るので、フレーム単位（60fps で最大約 17ms）の誤差がある。
+    ///   方向と位置は問わない。FlickAlwaysPerfect（初期値 true）なら、取れれば PERFECT+、取れなければ MISS。
+    ///   false なら、そのフレームの時刻のずれで 4 段階にする（フレーム単位、60fps で最大約 17ms の誤差がある）。
     /// - トレイル：次の 3 つに分けて判定する。
     ///   1. 始点：クリックノーツと同じ（タイミングで 4 段階、位置は問わない）
     ///   2. 途中：TrailTickBeats 拍ごとのチェック。ボタンを押したまま、カーソルが帯の中にあれば PERFECT+、なければ MISS。
@@ -147,7 +148,9 @@ namespace LunarTrails.Core.Judging
                         result = new JudgeResult(note, Judgement.Miss, null);
                     else if (!flickUsed && cursorSpeed >= _settings.FlickSpeedThreshold)
                     {
-                        result = new JudgeResult(note, _windows.Classify(offset), offset);
+                        result = _settings.FlickAlwaysPerfect
+                            ? new JudgeResult(note, Judgement.PerfectPlus, null)
+                            : new JudgeResult(note, _windows.Classify(offset), offset);
                         flickUsed = true;
                     }
                 }
