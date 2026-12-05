@@ -23,7 +23,8 @@ namespace LunarTrails.Runtime.Settings
         private const int ItemScrollSpeed = 1;
         private const int ItemSensitivity = 2;
         private const int ItemFirstKey = 3;
-        private const int ItemReset = ItemFirstKey + 6;
+        private const int ItemClickKey = ItemFirstKey + 6;
+        private const int ItemReset = ItemClickKey + 1;
         private const int ItemCount = ItemReset + 1;
 
         private readonly Func<GameSettings> _current;
@@ -31,7 +32,8 @@ namespace LunarTrails.Runtime.Settings
 
         private int _index;
         private int _slot;                 // キーの行で選んでいるのがキー 1（0）かキー 2（1）か
-        private int _rebindingLane = -1;   // キーの割り当て待ちのレーン（-1 なら待っていない）
+        private int _rebindingLane = -1;   // キーの割り当て待ちのレーン（-1 なら待っていない、ClickKeyLane ならクリックの代わりのキー）
+        private const int ClickKeyLane = 6;
         private string _notice;            // 割り当てられなかったときの一言
         private int _rebindStartFrame;     // 割り当てを始めた Enter 自体を割り当てないため
 
@@ -75,7 +77,12 @@ namespace LunarTrails.Runtime.Settings
                 {
                     if (key == null || !key.wasPressedThisFrame) continue;
                     string name = key.keyCode.ToString();
-                    if (settings.SetLaneKey(_rebindingLane, _slot, name))
+                    if (_rebindingLane == ClickKeyLane)
+                    {
+                        if (settings.SetClickKey(name)) Commit(settings);
+                        else _notice = $"{name} はレーンのキーに使っているので、クリックの代わりのキーにはできません";
+                    }
+                    else if (settings.SetLaneKey(_rebindingLane, _slot, name))
                         Commit(settings);
                     else
                         _notice = $"{name} はほかのレーンのキー 1 なので、空いているキー 2 には割り当てられません（先にキー 1 同士で入れ替えてください）";
@@ -119,6 +126,11 @@ namespace LunarTrails.Runtime.Settings
                     _rebindingLane = _index - ItemFirstKey;
                     _rebindStartFrame = Time.frameCount;
                 }
+                else if (_index == ItemClickKey)
+                {
+                    _rebindingLane = ClickKeyLane;
+                    _rebindStartFrame = Time.frameCount;
+                }
                 else if (_index == ItemReset)
                 {
                     Commit(new GameSettings());
@@ -127,6 +139,11 @@ namespace LunarTrails.Runtime.Settings
             if (OnKeyRow && (keyboard.deleteKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame))
             {
                 settings.ClearSecondKey(_index - ItemFirstKey);
+                Commit(settings);
+            }
+            if (_index == ItemClickKey && (keyboard.deleteKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame))
+            {
+                settings.SetClickKey("");
                 Commit(settings);
             }
             return false;
@@ -171,6 +188,9 @@ namespace LunarTrails.Runtime.Settings
                 }
                 lines.Add(Row(ItemFirstKey + lane, $"レーン {lane + 1} のキー", value));
             }
+            lines.Add(Row(ItemClickKey, "クリックの代わりのキー",
+                _rebindingLane == ClickKeyLane ? "<b>クリックの代わりにしたいキーを押してください（Esc で取り消し）</b>"
+                : string.IsNullOrEmpty(s.clickKey) ? "なし（Enter で割り当て）" : $"{s.clickKey}（Delete で外す）"));
             lines.Add(Row(ItemReset, "初期設定に戻す", "Enter"));
             if (_notice != null) lines.Add($"\n{_notice}");
             return string.Join("\n", lines);
@@ -180,6 +200,6 @@ namespace LunarTrails.Runtime.Settings
         private static string Slot(string key, bool selected) => selected ? $"<b>[{key}]</b>" : $" {key} ";
 
         /// <summary>操作説明の 1 行</summary>
-        public const string HelpText = "↑↓: 項目　←→: 値を変える／キー 1・2 を選ぶ（Shift で大きく）　Enter: キーの割り当て　Delete: キー 2 を外す　Esc / Tab: 戻る";
+        public const string HelpText = "↑↓: 項目　←→: 値を変える／キー 1・2 を選ぶ（Shift で大きく）　Enter: キーの割り当て　Delete: キー 2／クリックの代わりのキーを外す　Esc / Tab: 戻る";
     }
 }

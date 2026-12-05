@@ -175,5 +175,57 @@ namespace LunarTrails.Core.Tests
             copy.SetLaneKey(0, 1, "A");
             Assert.AreEqual("", s.laneKeys2[0]);
         }
+
+        // ---- クリックの代わりのキー ----
+
+        [Test]
+        public void ClickKey_DefaultIsNone()
+        {
+            Assert.AreEqual("", new GameSettings().clickKey);
+        }
+
+        [Test]
+        public void SetClickKey_FreeKey_IsSet()
+        {
+            var s = new GameSettings();
+            Assert.IsTrue(s.SetClickKey("Space"));
+            Assert.AreEqual("Space", s.clickKey);
+        }
+
+        [Test]
+        public void SetClickKey_LaneKey_IsRefused()
+        {
+            var s = new GameSettings();
+            s.SetLaneKey(0, 1, "A");
+            Assert.IsFalse(s.SetClickKey("S"));
+            Assert.IsFalse(s.SetClickKey("A"));
+            Assert.AreEqual("", s.clickKey);
+        }
+
+        [Test]
+        public void SetLaneKey_ToClickKey_RemovesClickKey()
+        {
+            var s = new GameSettings();
+            s.SetClickKey("Space");
+            s.SetLaneKey(0, 1, "Space");
+            Assert.AreEqual("Space", s.laneKeys2[0]);
+            Assert.AreEqual("", s.clickKey);
+        }
+
+        [Test]
+        public void Sanitize_ClickKeyUsedByLane_IsRemoved()
+        {
+            var s = new GameSettings { clickKey = "J" };
+            s.Sanitize();
+            Assert.AreEqual("", s.clickKey);
+        }
+
+        [Test]
+        public void Sanitize_NullClickKey_BecomesNone()
+        {
+            var s = new GameSettings { clickKey = null };
+            s.Sanitize();
+            Assert.AreEqual("", s.clickKey);
+        }
     }
 }

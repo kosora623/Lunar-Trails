@@ -42,6 +42,13 @@ namespace LunarTrails.Core.Settings
         public string[] laneKeys2 = NoSecondKeys();
 
         /// <summary>
+        /// マウスのクリックの代わりに使えるキー（空文字ならなし。初期設定はなし）。
+        /// 押すとクリック、押し続けるとボタンを押したまま（トレイル）と同じ扱いになる。
+        /// マウスを左手で持ったときに、右手のキーでクリックできるようにするためのもの。
+        /// </summary>
+        public string clickKey = "";
+
+        /// <summary>
         /// 値を正しい範囲に直す。キー 1 の配置がおかしい（数が違う、空、重複）ときはキー 1・2 とも初期配置に戻す。
         /// キー 2 は、数が違えば全部なしにし、ほかで使われているキーと重なるものは外す。
         /// </summary>
@@ -63,6 +70,7 @@ namespace LunarTrails.Core.Settings
             {
                 if (laneKeys2[lane] == null || !used.Add(laneKeys2[lane])) laneKeys2[lane] = "";
             }
+            if (clickKey == null || used.Contains(clickKey)) clickKey = "";
         }
 
         /// <summary>レーン lane に割り当てられているキー（キー 1、あればキー 2）。</summary>
@@ -101,6 +109,18 @@ namespace LunarTrails.Core.Settings
                 if (otherLane >= 0 && !(slot == 1 && otherLane == lane)) laneKeys2[otherLane] = old ?? "";
             }
             target[lane] = key;
+            if (clickKey == key) clickKey = ""; // クリックの代わりのキーと重ならないようにする
+            return true;
+        }
+
+        /// <summary>
+        /// クリックの代わりのキーを key にする（空文字で外す）。レーンで使っているキーなら何も変えずに false を返す。
+        /// </summary>
+        public bool SetClickKey(string key)
+        {
+            key ??= "";
+            if (key.Length > 0 && (Array.IndexOf(laneKeys, key) >= 0 || Array.IndexOf(laneKeys2, key) >= 0)) return false;
+            clickKey = key;
             return true;
         }
 
