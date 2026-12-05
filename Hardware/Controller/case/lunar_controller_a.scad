@@ -1,91 +1,108 @@
 // Lunar Trails 専用コントローラー A 案の筐体（OpenSCAD、印刷用）
 //
+//   6 キーは 30mm のアケボタン（三和 OBSF-30 など）。左右 3 つずつ、手首の角度に合わせて 12° のハの字。
 //   奥のレーンをマウス型のつまみが滑る（100mm スライドボリューム）。つまみの上を押すとクリック。
-//   S D F / J K L は手首の角度に合わせて 12° のハの字。キーの手前に親指で押す弓なりのバー 2 本。手前に手のひらを置く台。
+//   ボタンの手前に親指で押す弓なりのバー 2 本（MX スイッチ 2 個ずつ）。手前に手のひらを置く台。
 //
-//        ════════(つまみ)════════
-//     [S] [D] [F]          [J] [K] [L]
-//       ( バー )            ( バー )
-//     (手のひら)            (手のひら)
+//            ═════════(つまみ)═════════
+//     (S)  (D)  (F)              (J)  (K)  (L)
+//          ( バー )              ( バー )
+//       ( 手のひら )            ( 手のひら )
 //
-// Zortrax M200 Plus（200×200mm）にラフトごと載るよう、本体は 188 × 139mm に収めてある。
-// part を変えて 1 つずつ STL に書き出す（README の「STL の書き出し」）。
-//   "top"         天板（上面をベッドに向けて刷る。ネジの台が上を向くのでサポートは レーンのくぼみだけ）
-//   "bottom"      底の箱
-//   "knob_base"   つまみの下半分（スライドボリュームのレバーに差す。中にマイクロスイッチ）
-//   "knob_shell"  つまみの上半分（押すとクリック。後ろを軸にして前が沈む）
-//   "thumb_bar"   親指のバー（2 本刷る。左右共通）
-//   "palm"        手のひらの台（2 個刷る。色を変えて刷り、天板のくぼみに貼る）
-//   "assembly"    組み上がりの確認用（印刷しない）
+// 本体は約 286 × 176 × 42mm。Zortrax M200 Plus（200×200mm）に載るよう、天板と底の箱を左右に分けて刷り、
+// 真ん中でつなぎの板とネジでつなぐ。part を変えて 1 つずつ STL に書き出す（README の「STL の書き出し」）。
+//   "top_l" / "top_r"         天板の左・右（上面をベッドに向けて刷る）
+//   "bottom_l" / "bottom_r"   底の箱の左・右
+//   "joiner"                  左右をつなぐ板（4 枚刷る）
+//   "knob_base"               つまみの下半分（スライドボリュームのレバーに差す。中にマイクロスイッチ）
+//   "knob_shell"              つまみの上半分（押すとクリック。後ろを軸にして前が沈む）
+//   "thumb_bar"               親指のバー（2 本刷る。左右共通）
+//   "palm"                    手のひらの台（2 個刷る。色を変えて刷り、天板に貼る）
+//   "assembly"                組み上がりの確認用（印刷しない）
 part = "assembly";
 
 /* [全体] */
-W = 188;                 // 横幅（ベッド 200mm − ラフトの余白）
-H = 30;                  // 高さ（天板の上面まで）
+W = 286;                 // 横幅
+D_back = 72;             // ボタンの列から奥の端まで
+D_front = -104;          // ボタンの列から手前の端まで
+H = 42;                  // 高さ（天板の上面まで）。アケボタンは板の下に 33mm ほど要る
 top_t = 4;               // 天板の厚さ
-plate_t = 1.5;           // スイッチのツメが掛かる部分の厚さ（MX は 1.5mm）
+plate_t = 1.5;           // MX スイッチのツメが掛かる部分の厚さ
 wall = 2.4;
 floor_t = 2.4;
+limb_r = 900;            // 奥の縁の弧（月の輪郭）の半径
 
-/* [キー] */
+/* [ボタン] */
+button_hole = 30;        // ボタンの取り付け穴（OBSF-30 は 30mm）
+button_panel = 3;        // ボタンのまわりの板の厚さ（OBSF-30 は 2〜3.9mm）
+button_bezel = 33;       // ボタンの縁の直径（見た目と間隔の確認用）
+button_below = 33;       // 板の下に出る深さ（マイクロスイッチと端子を含む）
 tilt = 12;               // ハの字の角度
-group_x = 48;            // 左右のキーのまとまりの中心（真ん中から）
-group_y = 8;             // 同じく前後
-key_pitch = 22;          // キーの間隔
-mid_up = 3;              // 中指のキー（D・K）を奥へずらす量
+group_x = 78;            // 左右のボタンのまとまりの中心（真ん中から）
+group_y = 0;
+key_pitch = 37;          // ボタンの間隔
+mid_up = 5;              // 中指のボタン（D・K）を奥へずらす量
 
 /* [親指のバー] */
-thumb_off = [-14, -27];  // まとまりの中心からのバーの位置（左手側。右は左右反転）
-thumb_rot = 6;           // バーの向き
-thumb_r = 120;           // バーの弓なりの半径（大きいほどまっすぐ）
+thumb_off = [-30, -46];  // まとまりの中心からのバーの位置（左手側。右は左右反転）
+thumb_rot = 6;
+thumb_r = 120;           // バーの弓なりの半径
 thumb_span = 8;          // バーの長さ（弧の片側の角度）
-thumb_w = 15;            // バーの幅
+thumb_w = 15;
 thumb_sw = 5;            // バーの下の 2 個のスイッチの位置（弧の角度）
-bar_t = 4.5;             // バーの厚さ
+bar_t = 4.5;
 
 /* [手のひらの台] */
-palm_x = 48;
-palm_y = -50;
-palm_r = 34;             // 台の半径（左右）。前後はこの 0.62 倍
-palm_h = 4.4;            // 天板から出る高さ
-palm_pocket = 0;         // 天板のくぼみの深さ（0 ならくぼみなし。天板を裏返して刷るので、くぼみはサポートが要る）
+palm_x = 76;
+palm_y = -80;
+palm_r = 32;             // 台の半径（左右）。前後はこの 0.62 倍
+palm_h = 6;              // 天板から出る高さ
+palm_pocket = 0;
 
 /* [レーンとスライドボリューム] */
-rail_y = 48;             // レーンの中心の前後位置
-rail_len = 150;          // レーン（くぼみ）の長さ
-rail_w = 28;             // レーンの幅
-rail_depth = 1.5;        // レーンのくぼみの深さ
-travel = 100;            // つまみが動く距離
+rail_y = 50;
+rail_len = 150;
+rail_w = 28;
+rail_depth = 1.5;
+travel = 100;
 // ↓ スライドボリュームの寸法。初期値は Bourns PTB0143-2010BPB103（100mm、B10K、レバー 10mm）。ほかの部品なら合わせる
-fader_len = 128;         // 本体の長さ
-fader_body_w = 16;       // 本体の幅
-fader_lever_w = 4;       // レバーの幅（左右）
-fader_lever_t = 1.2;     // レバーの厚さ（前後）
+fader_len = 128;
+fader_body_w = 16;
+fader_lever_w = 4;
+fader_lever_t = 1.2;
 fader_lever_h = 10;      // 取り付け面からレバーの先まで
-fader_hole_spacing = 120; // 取り付けネジ穴の間隔
-fader_screw_d = 3.2;     // 取り付けネジ（M3）を通す穴
+fader_hole_spacing = 120;
+fader_screw_d = 3.2;
 
 /* [つまみ] */
-knob_w = 32;             // 幅（左右）
-knob_l = 40;             // 長さ（前後）
-knob_h = 16;             // 高さ
-knob_split = 5;          // 下半分と上半分の分かれ目の高さ
-knob_gap = 0.6;          // 上半分が沈めるすき間
-knob_float = 0.6;        // つまみの底とレーンの床のすき間
-lever_in = 6;            // レバーをつまみに差し込む深さ
+knob_w = 32;
+knob_l = 40;
+knob_h = 16;
+knob_split = 5;
+knob_gap = 0.6;
+knob_float = 0.6;
+lever_in = 6;
 shell_t = 1.6;
-// マイクロスイッチ（オムロン D2F 系）。買った部品に合わせる
-msw = [12.8, 5.8, 6.5];  // 長さ・幅・高さ（レバーの出っ張りは含まない）
-msw_y = 8;               // つまみの中のスイッチの前後位置（前寄り。軸から遠いほど軽く押せる）
+msw = [12.8, 5.8, 6.5];  // マイクロスイッチ（オムロン D2F-01）の長さ・幅・高さ
+msw_y = 8;
 pin_d = 1.9;             // 上半分の軸。1.75mm のフィラメントを差して軸にする
 
 /* [Pico] */
-pico_c = [66.1, 30.5];   // Pico の中心。横向きに置いて USB を右の壁に向ける
+pico_c = [113.5, 45];    // Pico の中心（右の奥）。横向きに置いて USB を右の壁に向ける
 standoff_h = 4;
 
 /* [ネジ] */
-screw_pts = [[-84, 0], [78, -14], [-84, 50], [58, 60], [-58, -60], [58, -60], [0, 28]];
-boss_len = 6;            // 天板の下に出るネジの台（中に M3 インサート）
+// 天板と底の箱を留めるネジ（左右対称に置く。x は右側の値）
+screw_half = [[132, 15], [130, -40], [95, -92], [30, -95], [20, 28]];
+screw_pts = [for (p = screw_half, sx = [-1, 1]) [sx * p[0], p[1]]];
+// 左右をつなぐ板のネジ（真ん中から ±joiner_dx）
+joiner_dx = 15;
+joiner_top_y = [-20, -70];   // 天板の裏のつなぎ
+joiner_bot_y = [0, -60];     // 底の箱の床のつなぎ
+joiner_len = 50;
+joiner_w = 12;
+joiner_t = 4;
+boss_len = 6;
 insert_d = 4.2;          // M3 熱圧入インサートの穴
 insert_l = 5.5;
 
@@ -96,14 +113,14 @@ $fn = 48;
 module outline_2d() {
     intersection() {
         hull() {
-            translate([0, 30]) offset(r = 14) square([W - 28, 74 - 28], center = true);
-            translate([0, -42]) offset(r = 24) square([W - 24 - 48, 60 - 48], center = true);
+            translate([0, (D_back - 10) / 2]) offset(r = 16) square([W - 32, D_back + 10 - 32], center = true);
+            translate([0, (D_front - 50) / 2]) offset(r = 24) square([W - 40 - 48, -50 - D_front - 48], center = true);
         }
-        translate([0, -260]) circle(r = 340, $fn = 400); // 奥の縁は月の輪郭の弧
+        translate([0, D_back - limb_r]) circle(r = limb_r, $fn = 720);
     }
 }
+module half_2d(sx) intersection() { outline_2d(); translate([sx > 0 ? 0 : -W, -500]) square([W, 1000]); }
 
-// まとまりの中のキー i（-1, 0, 1）の位置
 module at_group(sx) translate([sx * group_x, group_y]) rotate([0, 0, -sx * tilt]) children();
 module at_key(sx, i) at_group(sx) translate([sx * i * key_pitch, i == 0 ? mid_up : 0]) children();
 module at_bar(sx) at_group(sx) translate([sx * thumb_off[0], thumb_off[1]]) rotate([0, 0, sx * thumb_rot]) children();
@@ -111,81 +128,89 @@ function arc_pt(b) = [-thumb_r * sin(b), -thumb_r * (1 - cos(b))];
 module at_bar_switch(sx, s) at_bar(sx) translate(arc_pt(s * thumb_sw)) rotate([0, 0, s * thumb_sw]) children();
 
 module bar_2d() for (a = [-thumb_span : 1 : thumb_span - 1]) hull() for (b = [a, a + 1]) translate(arc_pt(b)) circle(d = thumb_w);
-
 module palm_2d() scale([1, 0.62]) circle(r = palm_r, $fn = 96);
 
-fader_face_z = H - rail_depth + knob_float + lever_in - fader_lever_h; // スライドボリュームの取り付け面の高さ
-spacer_h = (H - top_t) - fader_face_z;                                   // 天板の下からスライドボリュームまでの台
+fader_face_z = H - rail_depth + knob_float + lever_in - fader_lever_h;
+spacer_h = (H - top_t) - fader_face_z;
 
 assert(spacer_h >= 0, "スライドボリュームのレバーが短すぎます（fader_lever_h を見直す）");
-assert(fader_face_z - 12 > floor_t, "スライドボリュームが底にぶつかります");
+assert(H - top_t - floor_t >= button_below, "ボタンが底にぶつかります。H を高くしてください");
+assert(key_pitch >= button_bezel + 2, "ボタンの縁どうしがぶつかります");
 
-// ---- 天板 ----
+// ---- 天板（全体。左右に切って刷る） ----
 
 module mx_hole() {
     translate([-7, -7, -1]) cube([14, 14, top_t + 2]);
     translate([-8, -8, -1]) cube([16, 16, top_t - plate_t + 1]);
 }
+module button_hole() {
+    translate([0, 0, -1]) cylinder(d = button_hole, h = top_t + 2, $fn = 96);
+    translate([0, 0, -1]) cylinder(d = button_hole + 10, h = top_t - button_panel + 1, $fn = 96); // ツメが掛かるよう下から薄くする
+}
 
-module top() {
+module top_whole() {
     difference() {
         union() {
             linear_extrude(height = top_t) outline_2d();
-            // ネジの台（中に M3 インサート）
             for (p = screw_pts) translate([p[0], p[1], -boss_len]) cylinder(d = insert_d + 3.6, h = boss_len + 0.01);
-            // スライドボリュームの台
-            for (sx = [-1, 1]) translate([sx * fader_hole_spacing / 2, rail_y, -spacer_h])
-                cylinder(d = 8, h = spacer_h + 0.01);
+            for (y = joiner_top_y, sx = [-1, 1]) translate([sx * joiner_dx, y, -boss_len]) cylinder(d = insert_d + 3.6, h = boss_len + 0.01);
+            for (sx = [-1, 1]) translate([sx * fader_hole_spacing / 2, rail_y, -spacer_h]) cylinder(d = 8, h = spacer_h + 0.01);
         }
-        translate([0, 0, -H]) for (p = screw_pts) translate([p[0], p[1], H - boss_len - 0.01]) cylinder(d = insert_d, h = insert_l);
-        translate([0, 0, top_t - H]) {
-            // キーと親指のバーのスイッチ
-            for (sx = [-1, 1]) {
-                for (i = [-1 : 1]) at_key(sx, i) translate([0, 0, H - top_t]) mx_hole();
-                for (s = [-1, 1]) at_bar_switch(sx, s) translate([0, 0, H - top_t]) mx_hole();
-                // 手のひらの台のくぼみ
-                if (palm_pocket > 0) translate([sx * palm_x, palm_y, H - palm_pocket]) linear_extrude(height = 2) offset(r = 0.2) palm_2d();
-            }
-            // レーンのくぼみ
-            translate([0, rail_y, H - rail_depth]) linear_extrude(height = 2) offset(r = rail_w / 2) square([rail_len - rail_w, 0.01], center = true);
-            // レバーとつまみの線を通す溝
-            translate([0, rail_y, H - 10]) linear_extrude(height = 20) offset(r = 2.5) square([travel + fader_lever_w, 0.01], center = true);
-            // スライドボリュームのネジ（皿ネジ。上から留める）
-            for (sx = [-1, 1]) translate([sx * fader_hole_spacing / 2, rail_y, 0]) {
-                translate([0, 0, H - 30]) cylinder(d = fader_screw_d, h = 40);
-                translate([0, 0, H - rail_depth - 1.8]) cylinder(d1 = fader_screw_d, d2 = 6.4, h = 1.81);
-            }
+        for (p = screw_pts) translate([p[0], p[1], -boss_len - 0.01]) cylinder(d = insert_d, h = insert_l);
+        for (y = joiner_top_y, sx = [-1, 1]) translate([sx * joiner_dx, y, -boss_len - 0.01]) cylinder(d = insert_d, h = insert_l);
+        for (sx = [-1, 1]) {
+            for (i = [-1 : 1]) at_key(sx, i) button_hole();
+            for (s = [-1, 1]) at_bar_switch(sx, s) mx_hole();
+            if (palm_pocket > 0) translate([sx * palm_x, palm_y, top_t - palm_pocket]) linear_extrude(height = 2) offset(r = 0.2) palm_2d();
+        }
+        // レーンのくぼみ
+        translate([0, rail_y, top_t - rail_depth]) linear_extrude(height = 2) offset(r = rail_w / 2) square([rail_len - rail_w, 0.01], center = true);
+        // レバーとつまみの線を通す溝
+        translate([0, rail_y, -10]) linear_extrude(height = 20) offset(r = 2.5) square([travel + fader_lever_w, 0.01], center = true);
+        // スライドボリュームのネジ（皿ネジ。上から留める）
+        for (sx = [-1, 1]) translate([sx * fader_hole_spacing / 2, rail_y, 0]) {
+            translate([0, 0, -30]) cylinder(d = fader_screw_d, h = 40);
+            translate([0, 0, top_t - rail_depth - 1.8]) cylinder(d1 = fader_screw_d, d2 = 6.4, h = 1.81);
         }
     }
 }
+module top_half(sx) intersection() { top_whole(); translate([sx > 0 ? 0 : -W, -500, -50]) cube([W, 1000, 100]); }
 
-// ---- 底の箱 ----
+// ---- 底の箱（全体。左右に切って刷る） ----
 
-module bottom() {
+module bottom_whole() {
     inner_h = H - top_t;
+    post_h = inner_h - boss_len - 0.3;
     difference() {
         union() {
             difference() {
                 linear_extrude(height = inner_h) outline_2d();
                 translate([0, 0, floor_t]) linear_extrude(height = inner_h) offset(r = -wall) outline_2d();
             }
-            // ネジの柱（天板の台の下まで）
-            for (p = screw_pts) translate([p[0], p[1], 0]) cylinder(d = 8, h = inner_h - boss_len - 0.3);
-            // Pico の柱
+            for (p = screw_pts) translate([p[0], p[1], 0]) cylinder(d = 8, h = post_h);
+            for (y = joiner_bot_y, sx = [-1, 1]) translate([sx * joiner_dx, y, 0]) cylinder(d = insert_d + 3.6, h = floor_t + 6);
             for (dx = [-23.5, 23.5], dy = [-5.7, 5.7]) translate([pico_c[0] + dx, pico_c[1] + dy, 0]) cylinder(d = 5, h = floor_t + standoff_h);
         }
         // 下から M3 ネジ。頭は柱の中に沈める
         for (p = screw_pts) translate([p[0], p[1], -1]) {
             cylinder(d = 3.4, h = H);
-            cylinder(d = 6.4, h = inner_h - boss_len - 0.3 - 5);
+            cylinder(d = 6.4, h = post_h - 5 + 1);
         }
+        for (y = joiner_bot_y, sx = [-1, 1]) translate([sx * joiner_dx, y, floor_t + 6 - insert_l + 0.01]) cylinder(d = insert_d, h = insert_l);
         for (dx = [-23.5, 23.5], dy = [-5.7, 5.7]) translate([pico_c[0] + dx, pico_c[1] + dy, 2]) cylinder(d = 1.8, h = 10);
         // USB の穴（右の壁）
-        translate([100, pico_c[1], floor_t + standoff_h + 2.5]) cube([40, 13, 9], center = true);
+        translate([W / 2, pico_c[1], floor_t + standoff_h + 2.5]) cube([20, 13, 9], center = true);
         // 手前の面のロゴ
-        translate([0, -72 + 0.6, inner_h / 2 - 3]) rotate([90, 0, 0]) linear_extrude(height = 2)
-            text("LUNAR TRAILS", size = 5.2, font = "Noto Sans CJK JP:style=Bold", halign = "center", spacing = 1.35);
+        translate([0, D_front + 0.6, inner_h / 2 - 3]) rotate([90, 0, 0]) linear_extrude(height = 2)
+            text("LUNAR TRAILS", size = 7, font = "Noto Sans CJK JP:style=Bold", halign = "center", spacing = 1.35);
     }
+}
+module bottom_half(sx) intersection() { bottom_whole(); translate([sx > 0 ? 0 : -W, -500, -1]) cube([W, 1000, 100]); }
+
+// 左右をつなぐ板（M3 ネジ 4 本でインサートに留める）
+module joiner() difference() {
+    hull() for (x = [-joiner_len / 2 + joiner_w / 2, joiner_len / 2 - joiner_w / 2]) translate([x, 0, 0]) cylinder(d = joiner_w, h = joiner_t);
+    for (x = [-joiner_dx, joiner_dx]) translate([x, 0, -1]) cylinder(d = 3.4, h = joiner_t + 2);
 }
 
 // ---- つまみ ----
@@ -290,24 +315,29 @@ module palm() difference() {
 // ---- 組み上がり ----
 
 module assembly() {
-    color([0.12, 0.13, 0.19]) bottom();
-    color([0.07, 0.08, 0.13]) translate([0, 0, H - top_t]) top();
+    for (sx = [-1, 1]) translate([sx * 0.3, 0, 0]) {
+        color([0.12, 0.13, 0.19]) bottom_half(sx);
+        color([0.07, 0.08, 0.13]) translate([0, 0, H - top_t]) top_half(sx);
+    }
     for (sx = [-1, 1]) {
         color([0.52, 0.53, 0.58]) translate([sx * palm_x, palm_y, H - palm_pocket]) palm();
         color([0.95, 0.94, 0.9]) at_bar(sx) translate([0, 0, H + 7]) thumb_bar();
-        for (i = [-1 : 1]) at_key(sx, i) color([0.16, 0.18, 0.26]) translate([-9, -9, H + 6.6]) cube([18, 18, 7]);
+        for (i = [-1 : 1]) at_key(sx, i) translate([0, 0, H]) {
+            color([0.16, 0.18, 0.26]) cylinder(d = button_bezel, h = 3, $fn = 96);
+            color(sx == 1 && i == -1 ? [0.45, 0.88, 1.0] : [0.55, 0.62, 0.78]) cylinder(d = 24, h = 8, $fn = 96);
+        }
     }
-    kx = 20;
-    translate([kx, rail_y, H - rail_depth + knob_float]) {
+    translate([20, rail_y, H - rail_depth + knob_float]) {
         color([0.12, 0.13, 0.19]) knob_base();
         color([0.95, 0.94, 0.9]) knob_shell();
     }
-    color([0.4, 0.4, 0.45]) translate([0, rail_y, fader_face_z - 10]) cube([fader_len, fader_body_w, 20], center = true);
-    color("green") translate([pico_c[0], pico_c[1], floor_t + standoff_h]) cube([51, 21, 1], center = true);
 }
 
-if (part == "top") translate([0, 0, top_t]) rotate([180, 0, 0]) top();
-else if (part == "bottom") bottom();
+if (part == "top_l") translate([0, 0, top_t]) rotate([180, 0, 0]) top_half(-1);
+else if (part == "top_r") translate([0, 0, top_t]) rotate([180, 0, 0]) top_half(1);
+else if (part == "bottom_l") bottom_half(-1);
+else if (part == "bottom_r") bottom_half(1);
+else if (part == "joiner") joiner();
 else if (part == "knob_base") knob_base();
 else if (part == "knob_shell") translate([0, 0, -(hinge_z - 2.5)]) knob_shell(); // 開いた側を下に。中はサポートあり
 else if (part == "thumb_bar") translate([0, 0, bar_t]) rotate([180, 0, 0]) thumb_bar();
