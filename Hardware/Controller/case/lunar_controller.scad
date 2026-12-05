@@ -21,7 +21,7 @@ key_pitch = 22;          // 6 キーの間隔（普通のキーボードは 19.0
 lever_half = center == "trackball" ? 42 : center == "rail" ? 24 : 38; // 真ん中からいちばん内側のキーの中心まで（操作部のための空き）
 click_type = "mx";       // 下の 2 ボタン："mx"（キーと同じスイッチ）、"arcade24"（24mm アケボタン）、"arcade30"（30mm）
 click_y = center == "rail" ? -27 : -32;           // 下の 2 ボタンの位置（キーの列からの前後）
-click_x = center == "rail" ? 18 : 60;            // 下の 2 ボタンの左右の位置（真ん中から）
+click_x = center == "rail" ? 22 : 60;            // 下の 2 ボタンの左右の位置（真ん中から）
 
 /* [箱] */
 margin_side = 10;        // いちばん外側のキーから箱の端まで
@@ -80,8 +80,10 @@ mouse_button = true;     // つまみの上半分を押せるボタンにする�
 mouse_split = 0.42;      // つまみの上下の分かれ目（高さに対する割合）
 mouse_gap = 0.8;         // 分かれ目のすき間
 
-// キーの手前のクリック 2 つ。スライダー系（rail / crescent）は、つまみを押すのでなし
-bottom_buttons = !(center == "rail" || center == "crescent");
+// キーの手前のクリック 2 つ（親指で押す）。スライダー系は、つまみのクリックと両方つける
+bottom_buttons = true;
+// 親指ボタンのキャップ："crescent"（三日月形。左右で向かい合わせ）か "plain"（市販の 1u）
+click_cap = (center == "rail" || center == "crescent") ? "crescent" : "plain";
 
 /* [Pico] */
 pico_x = center == "rail" ? 75 : 60;             // Pico を置く左右の位置（右のキーの下）
@@ -135,7 +137,13 @@ module top_plate() {
         rounded_box(W, y_front, y_back, top_t, corner_r);
         for (s = [-1, 1], x = key_xs()) translate([s * x, 0, 0]) switch_hole("mx");
         if (bottom_buttons)
-            for (s = [-1, 1]) translate([s * click_x, click_y, 0]) switch_hole(click_type);
+            for (s = [-1, 1]) translate([s * click_x, click_y, 0]) {
+                if (click_cap == "crescent") {
+                    // 天板には三日月の穴だけを開け、スイッチは下に隠す（スイッチは天板の裏の小さな台に留める）
+                    translate([0, 0, -1]) linear_extrude(height = top_t + 2) mirror([s > 0 ? 1 : 0, 0]) offset(r = 0.6) crescent_2d(12);
+                    translate([-9, -9, -1]) cube([18, 18, top_t - 1.2 + 1]);
+                } else switch_hole(click_type);
+            }
         if (center == "rail") {
             rail_len = rail_travel + mouse_w + 12;
             // レーン（角の丸い長円）を彫る
@@ -307,6 +315,31 @@ module rail_mouse() {
     if (mouse_button) rail_mouse_shell();
 }
 
+// 三日月形の親指ボタンのキャップ（MX の軸に差す）。角は +x（内側）を向く。印刷は上面を下にして
+module crescent_cap() {
+    h = 6;
+    difference() {
+        union() {
+            linear_extrude(height = h - 1.2) crescent_2d(12);
+            translate([0, 0, h - 1.2]) linear_extrude(height = 1.2, scale = 0.94) crescent_2d(12);
+        }
+        translate([0, 0, -0.01]) cross_stem(4);
+    }
+}
+
+module cross_stem(h) {
+    translate([-2.1, -0.65, 0]) cube([4.2, 1.3, h]);
+    translate([-0.65, -2.1, 0]) cube([1.3, 4.2, h]);
+}
+
+module crescent_2d(r) {
+    // 軸（原点）が三日月の太いところの真ん中に来るよう、右にずらす
+    translate([r * 0.6, 0]) difference() {
+        circle(r = r, $fn = 96);
+        translate([r * 0.62, 0]) circle(r = r * 0.82, $fn = 96);
+    }
+}
+
 // ---- 出力 ----
 
 // 回転軸 (0,0) を中心にした円弧の溝（手前側、±orbit_swing）
@@ -404,7 +437,10 @@ module assembly() {
     }
     // キーの位置の目印
     for (s = [-1, 1], x = key_xs()) color("white") translate([s * x - 9, -9, H]) cube([18, 18, 8]);
-    if (bottom_buttons) for (s = [-1, 1]) color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
+    if (bottom_buttons) for (s = [-1, 1]) {
+        if (click_cap == "crescent") color([0.93, 0.91, 0.82]) translate([s * click_x, click_y, H - 1.5]) mirror([s > 0 ? 1 : 0, 0, 0]) crescent_cap();
+        else color("skyblue") translate([s * click_x - 9, click_y - 9, H]) cube([18, 18, 8]);
+    }
 }
 
 if (part == "top") top_plate();
@@ -414,6 +450,7 @@ else if (part == "knob") lever_knob();
 else if (part == "orbit_arm") orbit_arm();
 else if (part == "puck") orbit_puck();
 else if (part == "mouse") rail_mouse();
+else if (part == "click_cap") crescent_cap();
 else assembly();
 
 echo(str("外形 ", W, " x ", D, " x ", H, " mm"));
