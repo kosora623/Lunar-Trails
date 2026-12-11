@@ -144,6 +144,7 @@ namespace LunarTrails.Runtime.Gameplay
         private int _nextHitSound;
         private double _endTime;
         private bool _finished;   // 最後のノーツが過ぎて、結果が出たか
+        private double _startSongTime; // 曲のどこから始めるか（秒）。エディタの途中からの試しプレイ用
 
         /// <summary>今プレイ中か（リザルト表示中も含む）。false のときは選曲・設定画面。</summary>
         public bool IsPlaying { get; private set; }
@@ -219,12 +220,15 @@ namespace LunarTrails.Runtime.Gameplay
         }
 
         /// <summary>選曲画面から呼ぶ：指定した譜面と曲で遊び始める。</summary>
-        public void Play(Chart chart, AudioClip audio)
+        /// <param name="startSongTime">曲のどこ（秒）から始めるか。譜面エディタの途中からの試しプレイで使う。
+        /// そこより前のノーツは、渡す前に ChartSlice.FromBeat で外しておく。</param>
+        public void Play(Chart chart, AudioClip audio, double startSongTime = 0)
         {
             _chart = chart;
+            _startSongTime = System.Math.Max(0, startSongTime);
             _music.clip = audio;
             _hitSoundTimes = CollectHitSoundTimes(_chart);
-            _endTime = 0;
+            _endTime = _startSongTime;
             foreach (var note in _chart.Notes) _endTime = System.Math.Max(_endTime, note.EndTime);
 
             Debug.Log($"開始: {_chart.Song} [{_chart.Difficulty}] ノーツ {_chart.Notes.Count} 個");
@@ -256,7 +260,7 @@ namespace LunarTrails.Runtime.Gameplay
             IsPlaying = false;
         }
 
-        /// <summary>最初から遊ぶ（R キーでも呼ばれる）。</summary>
+        /// <summary>最初から遊ぶ（R キーでも呼ばれる）。途中から始めたときは、その位置からやり直す。</summary>
         private void StartPlay()
         {
             _clock.Stop();
@@ -277,7 +281,7 @@ namespace LunarTrails.Runtime.Gameplay
             _hud.Result = null;
             _view.BuildNotes(_chart);
 
-            _clock.Play(_leadInSeconds);
+            _clock.Play(_leadInSeconds, _startSongTime);
         }
 
         private void Update()
