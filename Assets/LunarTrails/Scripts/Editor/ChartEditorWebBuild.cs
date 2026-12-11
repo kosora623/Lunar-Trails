@@ -45,9 +45,8 @@ namespace LunarTrails.Editor
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
-            // ページ上の表示の大きさ（既定の 960×600 では左の欄が窮屈なため）
-            PlayerSettings.defaultWebScreenWidth = 1280;
-            PlayerSettings.defaultWebScreenHeight = 800;
+            // ウィンドウいっぱいに表示するページのひな形（Assets/WebGLTemplates/LunarTrails）
+            PlayerSettings.WebGL.template = "PROJECT:LunarTrails";
 
             var options = new BuildPlayerOptions
             {
