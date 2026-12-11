@@ -46,9 +46,9 @@ namespace LunarTrails.Runtime.ChartEditing
         [SerializeField] private AudioClip _audio;
 
         // ===== 画面の配置（ピクセル） =====
-        private const float PanelWidth = 300f;
-        private const float KeyColumnWidth = 48f;
-        private const float MouseColumnWidth = KeyColumnWidth * 4f;
+        private const float PanelWidth = 320f;
+        private const float HelpPanelWidth = 300f;  // 右の操作説明の欄（画面が狭いときは左の欄の下に出す）
+        private const float ChartSideMargin = 80f;  // 譜面の左右の余白（左は小節番号を書く）
         private const float BottomMargin = 60f;
         private const float NoteHeight = 8f;
         private const int TrailDrawSteps = 8;
@@ -238,8 +238,8 @@ namespace LunarTrails.Runtime.ChartEditing
             if (_player.IsPlaying) return;
             if (_smallLabel == null)
             {
-                _smallLabel = new GUIStyle(GUI.skin.label) { fontSize = 12 };
-                _richLabel = new GUIStyle(GUI.skin.label) { richText = true };
+                _smallLabel = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = true };
+                _richLabel = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
                 _titleLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 };
                 _messageLabel = new GUIStyle(GUI.skin.label) { wordWrap = true, normal = { textColor = new Color(1f, 0.85f, 0.5f) } };
                 _helpLabel = new GUIStyle(_smallLabel) { richText = true, wordWrap = true };
@@ -249,6 +249,7 @@ namespace LunarTrails.Runtime.ChartEditing
             Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0.08f, 0.08f, 0.1f));
 
             DrawPanel();
+            if (ShowHelpPanel) DrawHelpPanel();
             HandleKeys(Event.current);
             HandleMouse(Event.current);
             if (Event.current.type == EventType.Repaint) DrawChart();
@@ -256,8 +257,16 @@ namespace LunarTrails.Runtime.ChartEditing
 
         // ---- 画面の座標 ----
 
-        private float ChartLeft => PanelWidth + Mathf.Max(20f, (Screen.width - PanelWidth - TotalWidth) / 2f);
-        private static float TotalWidth => KeyColumnWidth * 6 + MouseColumnWidth;
+        // 右に操作説明の欄を出せるだけの幅があるか
+        private bool ShowHelpPanel => Screen.width >= PanelWidth + HelpPanelWidth + 10 * 40f + ChartSideMargin * 2;
+        private float ChartAreaLeft => PanelWidth;
+        private float ChartAreaWidth => Screen.width - PanelWidth - (ShowHelpPanel ? HelpPanelWidth : 0f);
+
+        // レーンの幅は画面の幅に合わせる（キー 6 本 + マウスレーン 4 本分 = 10 本分）
+        private float KeyColumnWidth => Mathf.Clamp((ChartAreaWidth - ChartSideMargin * 2) / 10f, 32f, 72f);
+        private float MouseColumnWidth => KeyColumnWidth * 4f;
+        private float TotalWidth => KeyColumnWidth * 6 + MouseColumnWidth;
+        private float ChartLeft => ChartAreaLeft + Mathf.Max(ChartSideMargin, (ChartAreaWidth - TotalWidth) / 2f);
         private float LineY => Screen.height - BottomMargin;
 
         private float KeyColumnX(int lane) => ChartLeft + (lane < 3 ? lane * KeyColumnWidth : 3 * KeyColumnWidth + MouseColumnWidth + (lane - 3) * KeyColumnWidth);
@@ -773,10 +782,10 @@ namespace LunarTrails.Runtime.ChartEditing
             if (tool != (int)_tool) SelectTool((Tool)tool);
             GUILayout.Label(IsToolForMouseLane(_tool)
                 ? $"幅 {_newSize * EditorGrid.MouseColumns:0}/16（[ ] で変更）"
-                : $"幅 {_newWidth} レーン（[ ] で変更）");
-            GUILayout.Label($"拍の細かさ：1 拍を {DivisionsPerBeat} 等分（Q / E）");
-            GUILayout.Label($"今の位置：{_viewBeat / 4 + 1:0.00} 小節（{_viewBeat:0.##} 拍、{BeatToSongSeconds(_viewBeat):0.000} 秒）");
-            GUILayout.Label($"ノーツ {_doc.Notes.Count} 個");
+                : $"幅 {_newWidth} レーン（[ ] で変更）", _richLabel);
+            GUILayout.Label($"拍の細かさ：1 拍を {DivisionsPerBeat} 等分（Q / E）", _richLabel);
+            GUILayout.Label($"今の位置：{_viewBeat / 4 + 1:0.00} 小節（{_viewBeat:0.##} 拍、{BeatToSongSeconds(_viewBeat):0.000} 秒）", _richLabel);
+            GUILayout.Label($"ノーツ {_doc.Notes.Count} 個", _richLabel);
 
             GUILayout.Space(8);
             GUILayout.Label("<b>曲の情報</b>（入力したら「反映」）", _richLabel);
@@ -796,9 +805,9 @@ namespace LunarTrails.Runtime.ChartEditing
             GUILayout.Space(8);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("試しプレイ（P）")) TestPlay(fromStart: false);
-            if (GUILayout.Button("最初から（Shift+P）")) TestPlay(fromStart: true);
+            if (GUILayout.Button("最初から")) TestPlay(fromStart: true);
             GUILayout.EndHorizontal();
-            GUILayout.Label("P は今の位置（下の線）から始まります", _smallLabel);
+            GUILayout.Label("P は今の位置（下の線）から、Shift+P は最初から", _smallLabel);
 
             if (!string.IsNullOrEmpty(_message))
             {
@@ -806,8 +815,26 @@ namespace LunarTrails.Runtime.ChartEditing
                 GUILayout.Label(_message, _messageLabel);
             }
 
-            GUILayout.Space(8);
-            GUILayout.Label(
+            if (!ShowHelpPanel)
+            {
+                GUILayout.Space(8);
+                GUILayout.Label(HelpText, _helpLabel);
+            }
+
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+        }
+
+        // 右の欄：操作の説明
+        private void DrawHelpPanel()
+        {
+            Fill(new Rect(Screen.width - HelpPanelWidth, 0, HelpPanelWidth, Screen.height), new Color(0.06f, 0.06f, 0.08f));
+            GUILayout.BeginArea(new Rect(Screen.width - HelpPanelWidth + 12, 12, HelpPanelWidth - 24, Screen.height - 24));
+            GUILayout.Label(HelpText, _helpLabel);
+            GUILayout.EndArea();
+        }
+
+        private const string HelpText =
                 "<b>操作</b>\n" +
                 "左クリック：置く／ノーツをつかんで動かす\n" +
                 "右クリック：消す\n" +
@@ -820,12 +847,7 @@ namespace LunarTrails.Runtime.ChartEditing
                 "↑↓：1 目盛り　PageUp/Down：1 小節　Home：最初へ\n" +
                 "Space：再生・停止\n" +
                 "P：今の位置から試しプレイ　Shift+P：最初から（Esc で戻る、R でやり直し）\n" +
-                "Ctrl+Z：元に戻す　Ctrl+Y：やり直す",
-                _helpLabel);
-
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
-        }
+                "Ctrl+Z：元に戻す　Ctrl+Y：やり直す";
 
         // パスを打って開く・保存する（Unity 上と、Windows / Linux の単体アプリ）
         private void DrawFileFields()
