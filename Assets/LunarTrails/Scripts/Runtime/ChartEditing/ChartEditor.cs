@@ -794,7 +794,7 @@ namespace LunarTrails.Runtime.ChartEditing
             GUILayout.Space(8);
             GUILayout.Label("<b>曲の情報</b>（入力したら「反映」）", _richLabel);
             _songText = LabeledField("曲 ID", _songText);
-            _difficultyText = LabeledField("難易度", _difficultyText);
+            DifficultyField();
             _levelText = LabeledField("レベル", _levelText);
             _offsetText = LabeledField("オフセット ms", _offsetText);
             _bpmText = LabeledField("BPM（拍:値, …）", _bpmText);
@@ -889,6 +889,27 @@ namespace LunarTrails.Runtime.ChartEditing
             SetDocument(new ChartDocument());
             _browserFileName = "";
             _message = "新しい譜面を作りました。";
+        }
+
+        // 難易度はボタンで選ぶ（選ぶとすぐ反映し、元に戻すこともできる）
+        private void DifficultyField()
+        {
+            var names = SusConverter.DifficultyNames; // stl / ast / lnr / nov / inv
+            int current = Array.IndexOf(names, _doc.Data.difficulty);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("難易度", _richLabel, GUILayout.Width(110));
+            int chosen = GUILayout.SelectionGrid(current, names, names.Length, GUILayout.Width(PanelContentWidth - 116));
+            GUILayout.EndHorizontal();
+            if (current < 0 && !string.IsNullOrEmpty(_doc.Data.difficulty))
+                GUILayout.Label($"今の難易度「{_doc.Data.difficulty}」は一覧にありません。選び直してください。", _smallLabel);
+
+            if (chosen != current && chosen >= 0)
+            {
+                string name = names[chosen];
+                _doc.Edit(d => d.difficulty = name);
+                _difficultyText = name;
+                _message = $"難易度を {name} にしました。";
+            }
         }
 
         private string LabeledField(string label, string value)
