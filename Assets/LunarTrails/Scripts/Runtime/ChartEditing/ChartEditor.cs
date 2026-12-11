@@ -99,6 +99,7 @@ namespace LunarTrails.Runtime.ChartEditing
         private GUIStyle _titleLabel;
         private GUIStyle _messageLabel;
         private GUIStyle _helpLabel;
+        private GUIStyle _measureLabel;
 
         private int DivisionsPerBeat => EditorGrid.Divisions[_divisionIndex];
 
@@ -243,6 +244,7 @@ namespace LunarTrails.Runtime.ChartEditing
                 _titleLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16 };
                 _messageLabel = new GUIStyle(GUI.skin.label) { wordWrap = true, normal = { textColor = new Color(1f, 0.85f, 0.5f) } };
                 _helpLabel = new GUIStyle(_smallLabel) { richText = true, wordWrap = true };
+                _measureLabel = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = false, clipping = TextClipping.Overflow, alignment = TextAnchor.MiddleRight };
             }
 
             // 試しプレイの 3D 表示を隠すため、まず全体を塗る
@@ -616,7 +618,7 @@ namespace LunarTrails.Runtime.ChartEditing
                 var color = isMeasure ? new Color(1, 1, 1, 0.5f) : isBeat ? new Color(1, 1, 1, 0.22f) : new Color(1, 1, 1, 0.07f);
                 Fill(new Rect(ChartLeft, y, TotalWidth, isMeasure ? 2 : 1), color);
                 if (isMeasure)
-                    GUI.Label(new Rect(ChartLeft - 64, y - 9, 60, 18), $"{(int)Math.Round(rounded) / 4 + 1} 小節", _smallLabel);
+                    GUI.Label(new Rect(ChartLeft - 78, y - 12, 70, 24), $"{(int)Math.Round(rounded) / 4 + 1} 小節", _measureLabel);
             }
 
             // ノーツ（ロングとトレイルの帯を先に描き、頭を上に重ねる）
@@ -772,13 +774,15 @@ namespace LunarTrails.Runtime.ChartEditing
         private void DrawPanel()
         {
             GUILayout.BeginArea(new Rect(8, 8, PanelWidth - 16, Screen.height - 16));
-            _panelScroll = GUILayout.BeginScrollView(_panelScroll);
+            // 横には動かさない（中身の幅を欄に合わせ、縦だけスクロールする）
+            _panelScroll = GUILayout.BeginScrollView(_panelScroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            GUILayout.BeginVertical(GUILayout.Width(PanelContentWidth));
 
             GUILayout.Label("<b>譜面エディタ（試作）</b>" + (_doc.IsDirty ? "　＊未保存" : ""), _titleLabel);
 
             GUILayout.Space(4);
             GUILayout.Label($"置くノーツ：<b>{ToolNames[(int)_tool]}</b>", _richLabel);
-            int tool = GUILayout.SelectionGrid((int)_tool, ToolNames, 4);
+            int tool = GUILayout.SelectionGrid((int)_tool, ToolNames, 3);
             if (tool != (int)_tool) SelectTool((Tool)tool);
             GUILayout.Label(IsToolForMouseLane(_tool)
                 ? $"幅 {_newSize * EditorGrid.MouseColumns:0}/16（[ ] で変更）"
@@ -821,9 +825,13 @@ namespace LunarTrails.Runtime.ChartEditing
                 GUILayout.Label(HelpText, _helpLabel);
             }
 
+            GUILayout.EndVertical();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
+
+        // 左の欄の中身の幅（欄の内側の余白と縦のスクロールバーの分を引く）
+        private const float PanelContentWidth = PanelWidth - 16 - 20;
 
         // 右の欄：操作の説明
         private void DrawHelpPanel()
@@ -853,14 +861,14 @@ namespace LunarTrails.Runtime.ChartEditing
         private void DrawFileFields()
         {
             GUILayout.Label("譜面（.json / .sus）", _smallLabel);
-            _filePath = GUILayout.TextField(_filePath);
+            _filePath = GUILayout.TextField(_filePath, GUILayout.Width(PanelContentWidth));
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("開く")) OpenFile(_filePath);
             if (GUILayout.Button("保存（Ctrl+S）")) Save();
             if (GUILayout.Button("新規")) NewDocument();
             GUILayout.EndHorizontal();
             GUILayout.Label("音声（.wav / .ogg / .mp3）", _smallLabel);
-            _audioPath = GUILayout.TextField(_audioPath);
+            _audioPath = GUILayout.TextField(_audioPath, GUILayout.Width(PanelContentWidth));
             if (GUILayout.Button("音声を読み込む")) StartCoroutine(LoadAudio(_audioPath));
         }
 
@@ -886,8 +894,8 @@ namespace LunarTrails.Runtime.ChartEditing
         private string LabeledField(string label, string value)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, GUILayout.Width(110));
-            value = GUILayout.TextField(value ?? "");
+            GUILayout.Label(label, _richLabel, GUILayout.Width(110));
+            value = GUILayout.TextField(value ?? "", GUILayout.Width(PanelContentWidth - 116));
             GUILayout.EndHorizontal();
             return value;
         }
