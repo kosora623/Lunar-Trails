@@ -45,6 +45,9 @@ namespace LunarTrails.Editor
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
+            // ページ上の表示の大きさ（既定の 960×600 では左の欄が窮屈なため）
+            PlayerSettings.defaultWebScreenWidth = 1280;
+            PlayerSettings.defaultWebScreenHeight = 800;
 
             var options = new BuildPlayerOptions
             {
@@ -61,6 +64,10 @@ namespace LunarTrails.Editor
             return ok;
         }
 
+        // 試しプレイの表示（PlayfieldView）が Shader.Find で探すシェーダー。
+        // 書き出しでは、どこからも使われていないシェーダーは入らないので、シーンから参照して入れる
+        private static readonly string[] ShadersUsedAtRuntime = { "Universal Render Pipeline/Unlit", "Unlit/Color" };
+
         // カメラと、ChartEditor（試しプレイ用の PrototypePlayer などは自動で付く）だけのシーン
         private static void CreateScene()
         {
@@ -68,7 +75,27 @@ namespace LunarTrails.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
             var editor = new GameObject("ChartEditor");
             editor.AddComponent<ChartEditor>();
+            KeepShaders();
             EditorSceneManager.SaveScene(scene, ScenePath);
+        }
+
+        // 見えない GameObject にシェーダーのマテリアルを持たせて、書き出しに含める
+        private static void KeepShaders()
+        {
+            var keeper = new GameObject("ShaderKeeper");
+            keeper.SetActive(false);
+            foreach (var name in ShadersUsedAtRuntime)
+            {
+                var shader = Shader.Find(name);
+                if (shader == null)
+                {
+                    Debug.LogWarning($"シェーダー {name} が見つかりません");
+                    continue;
+                }
+                var holder = new GameObject(name);
+                holder.transform.SetParent(keeper.transform, false);
+                holder.AddComponent<MeshRenderer>().sharedMaterial = new Material(shader) { name = name };
+            }
         }
 
         private static string ArgumentAfter(string name)
