@@ -90,7 +90,23 @@ namespace LunarTrails.Runtime.ChartEditing
         private string _audioPath = "";
         private string _browserFileName = "";   // ブラウザ版で開いた譜面のファイル名（保存するときの名前に使う）
         private bool _unsavedWarningOn;
-        private string _songText, _difficultyText, _levelText, _offsetText, _bpmText;
+        private string _songText, _difficultyText, _levelText, _offsetText;
+        private readonly List<BpmRow> _bpmRows = new List<BpmRow>();   // BPM の変化点を 1 行ずつ入力する
+        private int _lastKeyboardControl;      // 入力欄から離れたら曲の情報を反映するため、前のフレームの入力先を覚える
+        private double _confirmNewUntil;       // 未保存で「新規」を押したとき、もう一度押せば消える時刻まで
+        private double _nextAutosaveAt;        // 次に自動保存を確かめる時刻
+        private string _lastAutosaveJson;      // 最後に自動保存した中身（変わっていなければ書かない）
+        private string _restorableAutosave;    // 起動したときに見つかった、前回の自動保存（復元するか聞く）
+
+        private sealed class BpmRow
+        {
+            public string Beat;
+            public string Value;
+        }
+
+        private const string AutosaveKey = "LunarTrails.ChartEditor.Autosave";
+        private const string AutosaveTimeKey = "LunarTrails.ChartEditor.AutosaveTime";
+        private const double AutosaveIntervalSeconds = 15;
         private string _message = "";
         private Vector2 _panelScroll;
 
@@ -130,6 +146,14 @@ namespace LunarTrails.Runtime.ChartEditing
 
             if (BrowserFiles.IsAvailable)
                 BrowserFiles.EnableDrop(gameObject.name, nameof(OnBrowserChartFile), nameof(OnBrowserAudioFile));
+
+            // 前回の自動保存が残っていれば、復元するか聞く
+            if (_openOnStart == null && PlayerPrefs.HasKey(AutosaveKey))
+            {
+                string saved = PlayerPrefs.GetString(AutosaveKey);
+                if (!string.IsNullOrEmpty(saved) && saved != JsonUtility.ToJson(_doc.Data)) _restorableAutosave = saved;
+            }
+            _nextAutosaveAt = Time.realtimeSinceStartupAsDouble + AutosaveIntervalSeconds;
         }
 
         private void SetDocument(ChartDocument doc)
@@ -148,7 +172,9 @@ namespace LunarTrails.Runtime.ChartEditing
             _difficultyText = d.difficulty ?? "";
             _levelText = d.level.ToString(CultureInfo.InvariantCulture);
             _offsetText = d.offsetMs.ToString(CultureInfo.InvariantCulture);
-            _bpmText = string.Join(", ", d.bpm.Select(b => $"{b.beat.ToString(CultureInfo.InvariantCulture)}:{b.value.ToString(CultureInfo.InvariantCulture)}"));
+            _bpmRows.Clear();
+            foreach (var b in d.bpm)
+                _bpmRows.Add(new BpmRow { Beat = b.beat.ToString(CultureInfo.InvariantCulture), Value = b.value.ToString(CultureInfo.InvariantCulture) });
         }
 
         private void RebuildTempo()
@@ -179,8 +205,50 @@ namespace LunarTrails.Runtime.ChartEditing
                 BrowserFiles.SetUnsavedWarning(_unsavedWarningOn);
             }
 
+            Autosave();
             if (_player.IsPlaying) return;
             if (_previewing) UpdatePreview();
+        }
+
+        // ===== 自動保存 =====
+        // 編集中の譜面を、少しおきに PlayerPrefs（ブラウザ版ではブラウザの中、ほかは OS のユーザー用の場所）に控える。
+        // 次に開いたとき、控えが残っていれば復元するか聞く。保存（ダウンロード）の代わりではない。
+
+        private void Autosave()
+        {
+            if (Time.realtimeSinceStartupAsDouble < _nextAutosaveAt) return;
+            _nextAutosaveAt = Time.realtimeSinceStartupAsDouble + AutosaveIntervalSeconds;
+            if (_restorableAutosave != null) return;   // 復元するか決めるまでは上書きしない
+            if (_doc.Notes.Count == 0 && !_doc.IsDirty) return;
+            string json = JsonUtility.ToJson(_doc.Data);
+            if (json == _lastAutosaveJson) return;
+            PlayerPrefs.SetString(AutosaveKey, json);
+            PlayerPrefs.SetString(AutosaveTimeKey, DateTime.Now.ToString("M/d HH:mm", CultureInfo.InvariantCulture));
+            PlayerPrefs.Save();
+            _lastAutosaveJson = json;
+        }
+
+        private void DrawAutosaveBanner()
+        {
+            if (_restorableAutosave == null) return;
+            string time = PlayerPrefs.GetString(AutosaveTimeKey, "");
+            GUILayout.Label($"<b>前回の自動保存があります</b>（{time}）", _messageLabel);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("復元する"))
+            {
+                OpenText(_restorableAutosave, "自動保存");
+                _doc.Edit(_ => { });   // 未保存の扱いにする（ダウンロードし直すまで）
+                _restorableAutosave = null;
+                _message = "前回の自動保存から復元しました。必要なら保存してください。";
+            }
+            if (GUILayout.Button("捨てる"))
+            {
+                _restorableAutosave = null;
+                PlayerPrefs.DeleteKey(AutosaveKey);
+                PlayerPrefs.Save();
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8);
         }
 
         private void UpdatePreview()
@@ -252,6 +320,13 @@ namespace LunarTrails.Runtime.ChartEditing
 
             DrawPanel();
             if (ShowHelpPanel) DrawHelpPanel();
+
+            // 入力欄から離れたら（Enter・Esc・ほかをクリック）、曲の情報を反映する
+            if (Event.current.type == EventType.Repaint)
+            {
+                if (_lastKeyboardControl != 0 && GUIUtility.keyboardControl != _lastKeyboardControl) ApplyHeader(quiet: true);
+                _lastKeyboardControl = GUIUtility.keyboardControl;
+            }
             HandleKeys(Event.current);
             HandleMouse(Event.current);
             if (Event.current.type == EventType.Repaint) DrawChart();
@@ -405,6 +480,9 @@ namespace LunarTrails.Runtime.ChartEditing
 
         private void HandleMouse(Event e)
         {
+            // 譜面をクリックしたら、入力欄から離れる（入力中の値が反映される）
+            if (e.type == EventType.MouseDown && e.mousePosition.x > PanelWidth) GUIUtility.keyboardControl = 0;
+
             if (e.type == EventType.ScrollWheel && e.mousePosition.x > PanelWidth)
             {
                 if (e.control || e.command)
@@ -779,6 +857,7 @@ namespace LunarTrails.Runtime.ChartEditing
             GUILayout.BeginVertical(GUILayout.Width(PanelContentWidth));
 
             GUILayout.Label("<b>譜面エディタ（試作）</b>" + (_doc.IsDirty ? "　＊未保存" : ""), _titleLabel);
+            DrawAutosaveBanner();
 
             GUILayout.Space(4);
             GUILayout.Label($"置くノーツ：<b>{ToolNames[(int)_tool]}</b>", _richLabel);
@@ -787,18 +866,17 @@ namespace LunarTrails.Runtime.ChartEditing
             GUILayout.Label(IsToolForMouseLane(_tool)
                 ? $"幅 {_newSize * EditorGrid.MouseColumns:0}/16（[ ] で変更）"
                 : $"幅 {_newWidth} レーン（[ ] で変更）", _richLabel);
-            GUILayout.Label($"拍の細かさ：1 拍を {DivisionsPerBeat} 等分（Q / E）", _richLabel);
+            GUILayout.Label($"拍の細かさ：<b>{EditorGrid.DivisionName(DivisionsPerBeat)}</b>（Q / E）", _richLabel);
             GUILayout.Label($"今の位置：{_viewBeat / 4 + 1:0.00} 小節（{_viewBeat:0.##} 拍、{BeatToSongSeconds(_viewBeat):0.000} 秒）", _richLabel);
             GUILayout.Label($"ノーツ {_doc.Notes.Count} 個", _richLabel);
 
             GUILayout.Space(8);
-            GUILayout.Label("<b>曲の情報</b>（入力したら「反映」）", _richLabel);
+            GUILayout.Label("<b>曲の情報</b>（入力欄から離れると反映）", _richLabel);
             _songText = LabeledField("曲 ID", _songText);
             DifficultyField();
             _levelText = LabeledField("レベル", _levelText);
             _offsetText = LabeledField("オフセット ms", _offsetText);
-            _bpmText = LabeledField("BPM（拍:値, …）", _bpmText);
-            if (GUILayout.Button("反映")) ApplyHeader();
+            DrawBpmRows();
 
             GUILayout.Space(8);
             GUILayout.Label("<b>ファイル</b>", _richLabel);
@@ -886,6 +964,15 @@ namespace LunarTrails.Runtime.ChartEditing
 
         private void NewDocument()
         {
+            // 未保存の変更があるときは、もう一度押したら消す
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (_doc.IsDirty && now > _confirmNewUntil)
+            {
+                _confirmNewUntil = now + 4;
+                _message = "保存していない変更があります。消してよければ、もう一度「新規」を押してください。";
+                return;
+            }
+            _confirmNewUntil = 0;
             SetDocument(new ChartDocument());
             _browserFileName = "";
             _message = "新しい譜面を作りました。";
@@ -921,7 +1008,44 @@ namespace LunarTrails.Runtime.ChartEditing
             return value;
         }
 
-        private void ApplyHeader()
+        // BPM の変化点を 1 行ずつ：「位置（拍）」「BPM」「×」。最初の行（0 拍目）は消せない
+        private void DrawBpmRows()
+        {
+            GUILayout.Label("BPM（位置は拍で、0 が曲の最初）", _richLabel);
+            int remove = -1;
+            for (int i = 0; i < _bpmRows.Count; i++)
+            {
+                var row = _bpmRows[i];
+                GUILayout.BeginHorizontal();
+                if (i == 0)
+                    GUILayout.Label("最初", _richLabel, GUILayout.Width(70));
+                else
+                    row.Beat = GUILayout.TextField(row.Beat ?? "", GUILayout.Width(70));
+                row.Value = GUILayout.TextField(row.Value ?? "", GUILayout.Width(PanelContentWidth - 70 - 40 - 12));
+                if (i > 0 && GUILayout.Button("×", GUILayout.Width(36))) remove = i;
+                GUILayout.EndHorizontal();
+            }
+            if (remove > 0)
+            {
+                _bpmRows.RemoveAt(remove);
+                GUIUtility.keyboardControl = 0;
+                ApplyHeader(quiet: false);
+            }
+            if (GUILayout.Button("＋ 今の位置で BPM を変える"))
+            {
+                double beat = EditorGrid.SnapBeat(_viewBeat, DivisionsPerBeat);
+                _bpmRows.Add(new BpmRow
+                {
+                    Beat = beat.ToString(CultureInfo.InvariantCulture),
+                    Value = _tempo.BpmAt(beat).ToString(CultureInfo.InvariantCulture),
+                });
+                GUIUtility.keyboardControl = 0;
+                ApplyHeader(quiet: false);
+            }
+        }
+
+        /// <summary>左の欄の曲の情報を譜面に反映する。値が変わっていなければ何もしない（元に戻すの履歴を増やさない）。</summary>
+        private void ApplyHeader(bool quiet)
         {
             if (!float.TryParse(_levelText, NumberStyles.Float, CultureInfo.InvariantCulture, out float level))
             {
@@ -934,24 +1058,27 @@ namespace LunarTrails.Runtime.ChartEditing
                 return;
             }
             var bpm = new List<BpmChangeData>();
-            foreach (var part in _bpmText.Split(',', '、'))
+            for (int i = 0; i < _bpmRows.Count; i++)
             {
-                var pair = part.Split(':');
-                if (pair.Length != 2
-                    || !double.TryParse(pair[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double beat)
-                    || !double.TryParse(pair[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                    || value <= 0)
+                var row = _bpmRows[i];
+                double beat = 0;
+                if (i > 0 && (!double.TryParse(row.Beat?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out beat) || beat <= 0))
                 {
-                    _message = $"BPM「{part.Trim()}」が読めません。「0:120, 64:150」のように書きます。";
+                    _message = $"BPM の {i + 1} 行目の位置「{row.Beat}」が読めません。0 より大きい拍の数を入れてください。";
+                    return;
+                }
+                if (!double.TryParse(row.Value?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || value <= 0)
+                {
+                    _message = $"BPM の {i + 1} 行目の値「{row.Value}」が読めません。";
                     return;
                 }
                 bpm.Add(new BpmChangeData { beat = beat, value = value });
             }
-            if (!bpm.Any(b => Math.Abs(b.beat) < 1e-9))
-            {
-                _message = "0 拍目の BPM が必要です。";
-                return;
-            }
+
+            var d0 = _doc.Data;
+            bool same = d0.song == _songText && d0.difficulty == _difficultyText && d0.level == level && d0.offsetMs == offset
+                && d0.bpm.Length == bpm.Count && d0.bpm.Zip(bpm.OrderBy(b => b.beat), (a, b) => a.beat == b.beat && a.value == b.value).All(x => x);
+            if (same) return;
 
             _doc.Edit(d =>
             {
@@ -963,7 +1090,7 @@ namespace LunarTrails.Runtime.ChartEditing
             });
             RebuildTempo();
             RefreshHeaderTexts();
-            _message = "曲の情報を反映しました。";
+            if (!quiet) _message = "曲の情報を反映しました。";
         }
 
         // ===== ファイル =====

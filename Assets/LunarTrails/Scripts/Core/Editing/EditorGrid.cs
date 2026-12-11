@@ -10,6 +10,16 @@ namespace LunarTrails.Core.Editing
         /// <summary>選べる拍の細かさ（1 拍を何等分するか）。4 なら 16 分音符、3 なら 3 連符（8 分）。</summary>
         public static readonly int[] Divisions = { 1, 2, 3, 4, 6, 8, 12, 16 };
 
+        /// <summary>
+        /// 拍の細かさの呼び名。1 拍（4 分音符）を division 等分した音符の長さで呼ぶ（4 等分なら「16 分」）。
+        /// 3 で割り切れるものは 3 連符なので、そのことも書く。
+        /// </summary>
+        public static string DivisionName(int division)
+        {
+            int note = division * 4;
+            return division % 3 == 0 ? $"{note} 分（3 連）" : $"{note} 分";
+        }
+
         /// <summary>マウスレーンの横位置の目盛りの数（Ched と同じ 16 等分）</summary>
         public const int MouseColumns = 16;
 
