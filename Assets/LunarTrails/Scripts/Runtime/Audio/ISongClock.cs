@@ -17,8 +17,11 @@ namespace LunarTrails.Runtime.Audio
 
         bool IsPlaying { get; }
 
-        /// <summary>指定した秒数だけ待ってから再生を始める。</summary>
-        void Play(double delaySeconds);
+        /// <summary>
+        /// delaySeconds 秒だけ待ってから、曲の startAt 秒の位置から再生を始める。
+        /// startAt は譜面エディタで途中から試しプレイするときに使う（ふだんは 0）。
+        /// </summary>
+        void Play(double delaySeconds, double startAt = 0);
 
         void Stop();
     }

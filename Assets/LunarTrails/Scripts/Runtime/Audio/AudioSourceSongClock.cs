@@ -35,10 +35,26 @@ namespace LunarTrails.Runtime.Audio
             if (_source == null) _source = GetComponent<AudioSource>();
         }
 
-        public void Play(double delaySeconds)
+        /// <summary>
+        /// delaySeconds 秒後に、曲の startAt 秒の位置から鳴らし始める。
+        /// startAt を使うのは、エディタで途中から試しプレイするとき。
+        /// </summary>
+        public void Play(double delaySeconds, double startAt = 0)
         {
-            _startDspTime = AudioSettings.dspTime + delaySeconds;
-            _source.PlayScheduled(_startDspTime);
+            if (startAt < 0) startAt = 0;
+            double playDspTime = AudioSettings.dspTime + delaySeconds;
+            // 曲の頭（0 秒）が鳴るはずだった時刻を基準にする。途中から鳴らすなら、その分だけ前になる
+            _startDspTime = playDspTime - startAt;
+            var clip = _source.clip;
+            if (clip != null && startAt < clip.length)
+            {
+                _source.time = (float)startAt;
+                _source.PlayScheduled(playDspTime);
+            }
+            else
+            {
+                _source.Stop(); // 音声がないか曲の長さを過ぎているときは、時計だけ進める
+            }
             _scheduled = true;
         }
 

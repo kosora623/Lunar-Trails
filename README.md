@@ -20,6 +20,7 @@
 | [docs/SETUP.md](docs/SETUP.md) | 開発環境の作り方（Windows / Linux） |
 | [docs/game-flow.md](docs/game-flow.md) | 画面の流れ（タイトル→選曲→プレイ→リザルト）とシーンの組み立て方 |
 | [docs/chart-format.md](docs/chart-format.md) | 譜面ファイルの形式（JSON）と Ched（.sus）からの取り込み |
+| [docs/chart-editor-web.md](docs/chart-editor-web.md) | 譜面エディタのブラウザ版の使い方と公開のしかた |
 
 ## フォルダの中身
 

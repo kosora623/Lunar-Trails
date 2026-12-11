@@ -1,4 +1,5 @@
 using LunarTrails.Core.Scoring;
+using LunarTrails.Runtime.View;
 
 namespace LunarTrails.Runtime.Screens
 {
@@ -16,6 +17,7 @@ namespace LunarTrails.Runtime.Screens
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             var last = Director.Last;
             if (last == null) return;
             var r = last.Result;

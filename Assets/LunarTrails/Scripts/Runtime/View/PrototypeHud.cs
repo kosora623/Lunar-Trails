@@ -57,6 +57,7 @@ namespace LunarTrails.Runtime.View
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             if (_bigStyle == null)
             {
                 _bigStyle = new GUIStyle(GUI.skin.label) { fontSize = 40, alignment = TextAnchor.MiddleCenter, richText = true };

@@ -1,0 +1,92 @@
+# 譜面エディタのブラウザ版を書き出して、GitHub Pages に公開する。
+# 準備（Unity のライセンスを Secrets に入れる、Pages の設定）は docs/chart-editor-web.md を参照。
+name: 譜面エディタ（ブラウザ版）
+
+on:
+  workflow_dispatch:
+  # PR では書き出せるか（コンパイルが通るか）だけ確かめ、公開はしない
+  pull_request:
+    paths:
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - 'tools/**'
+      - '.github/workflows/chart-editor-web.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - '.github/workflows/chart-editor-web.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: chart-editor-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: ライセンスが設定されているか確かめる
+        id: license
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ]; then
+            echo "::warning::Secrets に UNITY_LICENSE がないので書き出しを飛ばします（docs/chart-editor-web.md を参照）"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.license.outputs.ok == 'true'
+        with:
+          lfs: true
+
+      - name: 日本語フォントを用意する
+        if: steps.license.outputs.ok == 'true'
+        run: bash tools/fetch-japanese-font.sh
+
+      - uses: actions/cache@v4
+        if: steps.license.outputs.ok == 'true'
+        with:
+          path: Library
+          key: Library-WebGL-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-WebGL-
+
+      - uses: game-ci/unity-builder@v4
+        if: steps.license.outputs.ok == 'true'
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: WebGL
+          buildName: ChartEditorWeb
+          buildMethod: LunarTrails.Editor.ChartEditorWebBuild.BuildFromCommandLine
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.license.outputs.ok == 'true' && github.event_name != 'pull_request'
+        with:
+          path: build/WebGL/ChartEditorWeb
+
+    outputs:
+      built: ${{ steps.license.outputs.ok }}
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'true' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

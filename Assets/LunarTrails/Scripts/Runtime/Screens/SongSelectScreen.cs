@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using LunarTrails.Core.Scoring;
 using LunarTrails.Runtime.Flow;
+using LunarTrails.Runtime.View;
 using UnityEngine;
 
 namespace LunarTrails.Runtime.Screens
@@ -94,6 +95,7 @@ namespace LunarTrails.Runtime.Screens
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             var songs = Director.Songs;
             var lines = new List<string>
             {
