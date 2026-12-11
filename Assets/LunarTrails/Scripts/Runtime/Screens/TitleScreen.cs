@@ -1,3 +1,4 @@
+using LunarTrails.Runtime.View;
 using UnityEngine;
 
 namespace LunarTrails.Runtime.Screens
@@ -17,6 +18,7 @@ namespace LunarTrails.Runtime.Screens
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             PlainGui.Text(
                 "<size=48>Lunar Trails</size>\n\n\n" +
                 "Enter: はじめる\n" +

@@ -10,6 +10,8 @@ using LunarTrails.Core.Editing;
 using LunarTrails.Core.Timing;
 using LunarTrails.Runtime.Audio;
 using LunarTrails.Runtime.Gameplay;
+using LunarTrails.Runtime.View;
+using LunarTrails.Runtime.Web;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -24,6 +26,8 @@ namespace LunarTrails.Runtime.ChartEditing
     /// 1. 新しいシーンに空の GameObject を置き、ChartEditor を付ける（試しプレイ用の PrototypePlayer も自動で付く）。
     /// 2. 再生すると編集画面が出る。操作は画面左の説明を参照。
     /// 3. 単体アプリとして書き出すときは、このシーンだけを Build Profiles に入れて書き出す。
+    ///    ブラウザ版はメニューの「Lunar Trails > 譜面エディタのブラウザ版を書き出す」で作れる（docs/chart-editor-web.md）。
+    ///    ブラウザ版では、ファイルはパスではなく選択画面・ドロップで開き、保存はダウンロードになる。
     ///
     /// 保存形式は Lunar Trails の JSON（docs/chart-format.md）。.sus も読み込める（保存は JSON）。
     /// 編集の中身（元に戻す、拍への吸着、ノーツの当たり判定など）は Core/Editing にあり、テストもそちらにある。
@@ -84,6 +88,8 @@ namespace LunarTrails.Runtime.ChartEditing
         // 左の欄の入力
         private string _filePath = "";
         private string _audioPath = "";
+        private string _browserFileName = "";   // ブラウザ版で開いた譜面のファイル名（保存するときの名前に使う）
+        private bool _unsavedWarningOn;
         private string _songText, _difficultyText, _levelText, _offsetText, _bpmText;
         private string _message = "";
         private Vector2 _panelScroll;
@@ -120,6 +126,9 @@ namespace LunarTrails.Runtime.ChartEditing
 
             if (_openOnStart != null) OpenText(_openOnStart.text, _openOnStart.name);
             else SetDocument(new ChartDocument());
+
+            if (BrowserFiles.IsAvailable)
+                BrowserFiles.EnableDrop(gameObject.name, nameof(OnBrowserChartFile), nameof(OnBrowserAudioFile));
         }
 
         private void SetDocument(ChartDocument doc)
@@ -162,6 +171,13 @@ namespace LunarTrails.Runtime.ChartEditing
 
         private void Update()
         {
+            // ブラウザ版：未保存のままタブを閉じようとしたら確認を出す
+            if (BrowserFiles.IsAvailable && _doc.IsDirty != _unsavedWarningOn)
+            {
+                _unsavedWarningOn = _doc.IsDirty;
+                BrowserFiles.SetUnsavedWarning(_unsavedWarningOn);
+            }
+
             if (_player.IsPlaying) return;
             if (_previewing) UpdatePreview();
         }
@@ -218,6 +234,7 @@ namespace LunarTrails.Runtime.ChartEditing
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             if (_player.IsPlaying) return;
             if (_smallLabel == null)
             {
@@ -314,7 +331,7 @@ namespace LunarTrails.Runtime.ChartEditing
                 case KeyCode.Z when ctrl: if (e.shift) Redo(); else Undo(); break;
                 case KeyCode.Y when ctrl: Redo(); break;
                 case KeyCode.S when ctrl: Save(); break;
-                case KeyCode.P: TestPlay(); break;
+                case KeyCode.P: TestPlay(fromStart: e.shift); break;
                 default: return;
             }
             e.Use();
@@ -772,20 +789,16 @@ namespace LunarTrails.Runtime.ChartEditing
 
             GUILayout.Space(8);
             GUILayout.Label("<b>ファイル</b>", _richLabel);
-            GUILayout.Label("譜面（.json / .sus）", _smallLabel);
-            _filePath = GUILayout.TextField(_filePath);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("開く")) OpenFile(_filePath);
-            if (GUILayout.Button("保存（Ctrl+S）")) Save();
-            if (GUILayout.Button("新規")) { SetDocument(new ChartDocument()); _message = "新しい譜面を作りました。"; }
-            GUILayout.EndHorizontal();
-            GUILayout.Label("音声（.wav / .ogg / .mp3）", _smallLabel);
-            _audioPath = GUILayout.TextField(_audioPath);
-            if (GUILayout.Button("音声を読み込む")) StartCoroutine(LoadAudio(_audioPath));
+            if (BrowserFiles.IsAvailable) DrawBrowserFileButtons();
+            else DrawFileFields();
             GUILayout.Label(_audio != null ? $"音声：{_audio.name}（{_audio.length:0.0} 秒）" : "音声：なし", _smallLabel);
 
             GUILayout.Space(8);
-            if (GUILayout.Button("試しプレイ（P）")) TestPlay();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("試しプレイ（P）")) TestPlay(fromStart: false);
+            if (GUILayout.Button("最初から（Shift+P）")) TestPlay(fromStart: true);
+            GUILayout.EndHorizontal();
+            GUILayout.Label("P は今の位置（下の線）から始まります", _smallLabel);
 
             if (!string.IsNullOrEmpty(_message))
             {
@@ -805,12 +818,47 @@ namespace LunarTrails.Runtime.ChartEditing
                 "ホイール：スクロール（Shift で速く）\n" +
                 "Ctrl+ホイール：拡大・縮小\n" +
                 "↑↓：1 目盛り　PageUp/Down：1 小節　Home：最初へ\n" +
-                "Space：再生・停止　P：試しプレイ（Esc で戻る）\n" +
+                "Space：再生・停止\n" +
+                "P：今の位置から試しプレイ　Shift+P：最初から（Esc で戻る、R でやり直し）\n" +
                 "Ctrl+Z：元に戻す　Ctrl+Y：やり直す",
                 _helpLabel);
 
             GUILayout.EndScrollView();
             GUILayout.EndArea();
+        }
+
+        // パスを打って開く・保存する（Unity 上と、Windows / Linux の単体アプリ）
+        private void DrawFileFields()
+        {
+            GUILayout.Label("譜面（.json / .sus）", _smallLabel);
+            _filePath = GUILayout.TextField(_filePath);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("開く")) OpenFile(_filePath);
+            if (GUILayout.Button("保存（Ctrl+S）")) Save();
+            if (GUILayout.Button("新規")) NewDocument();
+            GUILayout.EndHorizontal();
+            GUILayout.Label("音声（.wav / .ogg / .mp3）", _smallLabel);
+            _audioPath = GUILayout.TextField(_audioPath);
+            if (GUILayout.Button("音声を読み込む")) StartCoroutine(LoadAudio(_audioPath));
+        }
+
+        // ブラウザ版：選択画面で開き、保存はダウンロード。画面へのドロップでも開ける
+        private void DrawBrowserFileButtons()
+        {
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("譜面を開く")) BrowserFiles.OpenText(gameObject.name, nameof(OnBrowserChartFile), ".json,.sus");
+            if (GUILayout.Button("新規")) NewDocument();
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button("保存してダウンロード（Ctrl+S）")) Save();
+            if (GUILayout.Button("音声を開く")) BrowserFiles.OpenUrl(gameObject.name, nameof(OnBrowserAudioFile), ".wav,.ogg,.mp3,audio/*");
+            GUILayout.Label("譜面や音声のファイルは、この画面にドロップしても開けます。保存した譜面はブラウザのダウンロード先に入ります。", _helpLabel);
+        }
+
+        private void NewDocument()
+        {
+            SetDocument(new ChartDocument());
+            _browserFileName = "";
+            _message = "新しい譜面を作りました。";
         }
 
         private string LabeledField(string label, string value)
@@ -872,6 +920,11 @@ namespace LunarTrails.Runtime.ChartEditing
         private void Save()
         {
             FinishTrail();
+            if (BrowserFiles.IsAvailable)
+            {
+                SaveAsDownload();
+                return;
+            }
             try
             {
                 string path = _filePath;
@@ -887,6 +940,39 @@ namespace LunarTrails.Runtime.ChartEditing
             {
                 _message = "保存できませんでした：" + e.Message;
             }
+        }
+
+        // ブラウザ版の保存：JSON をダウンロードさせる
+        private void SaveAsDownload()
+        {
+            string name = _browserFileName;
+            if (string.IsNullOrEmpty(name))
+            {
+                var d = _doc.Data;
+                name = $"{(string.IsNullOrEmpty(d.song) ? "chart" : d.song)}_{(string.IsNullOrEmpty(d.difficulty) ? "new" : d.difficulty)}.json";
+            }
+            name = Path.ChangeExtension(name, ".json"); // SUS では保存しない
+            BrowserFiles.Download(name, JsonUtility.ToJson(_doc.Data, prettyPrint: true));
+            _browserFileName = name;
+            _doc.MarkSaved();
+            _message = $"{name} をダウンロードしました。";
+        }
+
+        // ブラウザ版：選んだ・ドロップした譜面が届く（jslib から SendMessage で呼ばれる）
+        public void OnBrowserChartFile(string payload)
+        {
+            var (name, text) = BrowserFiles.SplitPayload(payload);
+            if (_player.IsPlaying) return;
+            CancelPlacing();
+            if (_previewing) StopPreview();
+            if (OpenText(text, name)) _browserFileName = name;
+        }
+
+        // ブラウザ版：選んだ・ドロップした音声の blob: URL が届く
+        public void OnBrowserAudioFile(string payload)
+        {
+            var (name, url) = BrowserFiles.SplitPayload(payload);
+            StartCoroutine(LoadAudioFromUri(url, name));
         }
 
         private void OpenFile(string path)
@@ -905,7 +991,7 @@ namespace LunarTrails.Runtime.ChartEditing
             }
         }
 
-        private void OpenText(string text, string name)
+        private bool OpenText(string text, string name)
         {
             try
             {
@@ -923,6 +1009,7 @@ namespace LunarTrails.Runtime.ChartEditing
                                (result.Warnings.Count > 0 ? "\n" + string.Join("\n", result.Warnings) : "");
                 }
                 SetDocument(new ChartDocument(data));
+                return true;
             }
             catch (ChartFormatException e)
             {
@@ -932,24 +1019,39 @@ namespace LunarTrails.Runtime.ChartEditing
             {
                 _message = $"{name} を JSON として読めませんでした：{e.Message}";
             }
+            return false;
         }
+
+        private static AudioType AudioTypeOf(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".wav" => AudioType.WAV,
+            ".ogg" => AudioType.OGGVORBIS,
+            ".mp3" => AudioType.MPEG,
+            _ => AudioType.UNKNOWN,
+        };
 
         private IEnumerator LoadAudio(string path)
         {
-            var type = Path.GetExtension(path).ToLowerInvariant() switch
-            {
-                ".wav" => AudioType.WAV,
-                ".ogg" => AudioType.OGGVORBIS,
-                ".mp3" => AudioType.MPEG,
-                _ => AudioType.UNKNOWN,
-            };
-            if (type == AudioType.UNKNOWN || !File.Exists(path))
+            if (AudioTypeOf(path) == AudioType.UNKNOWN || !File.Exists(path))
             {
                 _message = "音声ファイルが見つからないか、対応していない形式です（.wav / .ogg / .mp3）。";
                 yield break;
             }
+            yield return LoadAudioFromUri(new Uri(path).AbsoluteUri, Path.GetFileName(path));
+        }
 
-            using (var request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, type))
+        // uri は file:// か、ブラウザ版の blob: の URL
+        private IEnumerator LoadAudioFromUri(string uri, string fileName)
+        {
+            var type = AudioTypeOf(fileName);
+            if (type == AudioType.UNKNOWN)
+            {
+                _message = "対応していない音声の形式です（.wav / .ogg / .mp3）。";
+                yield break;
+            }
+            _message = $"{fileName} を読み込んでいます…";
+
+            using (var request = UnityWebRequestMultimedia.GetAudioClip(uri, type))
             {
                 yield return request.SendWebRequest();
                 if (request.result != UnityWebRequest.Result.Success)
@@ -958,21 +1060,31 @@ namespace LunarTrails.Runtime.ChartEditing
                     yield break;
                 }
                 _audio = DownloadHandlerAudioClip.GetContent(request);
-                _audio.name = Path.GetFileName(path);
+                _audio.name = fileName;
                 _message = "音声を読み込みました。";
             }
         }
 
         // ===== 試しプレイ =====
 
-        private void TestPlay()
+        /// <param name="fromStart">true なら曲の最初から、false なら今の位置（判定ライン）から。</param>
+        private void TestPlay(bool fromStart)
         {
             CancelPlacing();
             if (_previewing) StopPreview();
             try
             {
                 var chart = _doc.Build();
-                _player.Play(chart, _audio);
+                double startBeat = fromStart ? 0 : Math.Max(0, _viewBeat);
+                if (startBeat <= 0)
+                {
+                    _player.Play(chart, _audio);
+                }
+                else
+                {
+                    // 今の位置より前に始まるノーツは外して、曲もそこから鳴らす
+                    _player.Play(ChartSlice.FromBeat(chart, startBeat), _audio, ChartSlice.SongTimeAtBeat(chart, startBeat));
+                }
             }
             catch (ChartFormatException e)
             {

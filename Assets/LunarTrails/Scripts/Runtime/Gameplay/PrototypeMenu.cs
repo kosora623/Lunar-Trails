@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using LunarTrails.Core.Charts;
 using LunarTrails.Runtime.Charts;
 using LunarTrails.Runtime.Settings;
+using LunarTrails.Runtime.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -123,6 +124,7 @@ namespace LunarTrails.Runtime.Gameplay
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             if (_player.IsPlaying) return;
             if (_style == null) _style = new GUIStyle(GUI.skin.label) { fontSize = 20, richText = true };
 

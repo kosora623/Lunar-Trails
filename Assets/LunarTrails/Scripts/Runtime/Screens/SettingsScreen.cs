@@ -1,4 +1,5 @@
 using LunarTrails.Runtime.Settings;
+using LunarTrails.Runtime.View;
 
 namespace LunarTrails.Runtime.Screens
 {
@@ -28,6 +29,7 @@ namespace LunarTrails.Runtime.Screens
 
         private void OnGUI()
         {
+            GuiFont.Apply();
             PlainGui.Text(
                 "<size=32>設定</size>\n\n" +
                 SettingsPanel.HelpText + "\n" +

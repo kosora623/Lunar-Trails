@@ -150,6 +150,7 @@ git config merge.unityyamlmerge.recursive binary
 - 読めないところがあれば Unity の Console にエラーが出ます。
 - Ched のノーツが Lunar Trails のどのノーツになるかは [chart-format.md](chart-format.md) を見てください。
 - Ched は Windows 用のアプリです。Linux で使う方法（Wine など）は要確認。プロジェクトに入っている試作の譜面エディタ（`ChartEditor`）は Unity 上で動くので Linux でも使えます。使い方は `Assets/LunarTrails/Scripts/Runtime/ChartEditing/ChartEditor.cs` の先頭のコメントにあります。
+- 譜面エディタはブラウザ版もあります。Unity を入れていない人はこちらを使えます（[chart-editor-web.md](chart-editor-web.md)）。
 
 ---
 

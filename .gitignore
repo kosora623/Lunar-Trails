@@ -52,3 +52,11 @@ crashlytics-build.properties
 Thumbs.db
 desktop.ini
 *.slnx
+
+# 譜面エディタのブラウザ版を書き出すときに作るシーン（ChartEditorWebBuild が毎回作る）
+/[Aa]ssets/LunarTrails/Scenes/Generated/
+/[Aa]ssets/LunarTrails/Scenes/Generated.meta
+
+# 日本語フォント（大きいので入れない。tools/fetch-japanese-font.sh で用意する）
+/[Aa]ssets/LunarTrails/Resources/Fonts/NotoSansJP-Regular.ttf
+/[Aa]ssets/LunarTrails/Resources/Fonts/NotoSansJP-Regular.ttf.meta
