@@ -4,6 +4,14 @@ name: 譜面エディタ（ブラウザ版）
 
 on:
   workflow_dispatch:
+  # PR では書き出せるか（コンパイルが通るか）だけ確かめ、公開はしない
+  pull_request:
+    paths:
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - 'tools/**'
+      - '.github/workflows/chart-editor-web.yml'
   push:
     branches: [main]
     paths:
@@ -18,7 +26,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: chart-editor-web
+  group: chart-editor-web-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -65,7 +73,7 @@ jobs:
           buildMethod: LunarTrails.Editor.ChartEditorWebBuild.BuildFromCommandLine
 
       - uses: actions/upload-pages-artifact@v3
-        if: steps.license.outputs.ok == 'true'
+        if: steps.license.outputs.ok == 'true' && github.event_name != 'pull_request'
         with:
           path: build/WebGL/ChartEditorWeb
 
@@ -74,7 +82,7 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.built == 'true'
+    if: needs.build.outputs.built == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
