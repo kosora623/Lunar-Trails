@@ -17,7 +17,18 @@ namespace LunarTrails.Core.Charts
         public float level;
         public double offsetMs;
         public BpmChangeData[] bpm;
+        /// <summary>拍子の変化点（省略可。なければ 4/4）。小節線の表示にだけ使い、判定には関係しない。</summary>
+        public MeterChangeData[] meter;
         public NoteData[] notes;
+    }
+
+    /// <summary>拍子の変化点。beat はその拍子が始まる位置（小節の頭）。7/8 なら numerator 7、denominator 8。</summary>
+    [Serializable]
+    public class MeterChangeData
+    {
+        public double beat;
+        public int numerator;
+        public int denominator;
     }
 
     [Serializable]

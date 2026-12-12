@@ -35,9 +35,20 @@ namespace LunarTrails.Runtime.ChartEditing
     [RequireComponent(typeof(PrototypePlayer))]
     public sealed class ChartEditor : MonoBehaviour
     {
-        private enum Tool { Tap, Long, Click, Track, Flick, Trail, Guide }
+        private enum Tool { Tap, Long, Click, Track, Flick, Trail, Guide, Select }
 
-        private static readonly string[] ToolNames = { "タップ", "ロング", "クリック", "トラック", "フリック", "トレイル", "ガイド" };
+        private static readonly string[] ToolNames = { "タップ", "ロング", "クリック", "トラック", "フリック", "トレイル", "ガイド", "範囲選択" };
+
+        // ノーツ数の表示用（保存形式の type → 表示名）
+        private static readonly Dictionary<string, string> TypeNames = new Dictionary<string, string>
+        {
+            { "tap", "タップ" }, { "long", "ロング" }, { "guide", "ガイド" }, { "click", "クリック" },
+            { "track", "トラック" }, { "flick", "フリック" }, { "trail", "トレイル" },
+        };
+
+        // 試し聞き・試しプレイの速さ
+        private static readonly float[] Speeds = { 1f, 0.75f, 0.5f };
+        private static readonly string[] SpeedNames = { "1 倍", "0.75 倍", "0.5 倍" };
 
         [Tooltip("最初に開く譜面（空なら新しい譜面）")]
         [SerializeField] private TextAsset _openOnStart;
@@ -59,6 +70,27 @@ namespace LunarTrails.Runtime.ChartEditing
 
         private ChartDocument _doc = new ChartDocument();
         private TempoMap _tempo;
+        private MeterMap _meter = new MeterMap(null);
+
+        // 範囲選択（拍の範囲で持つ。ノーツの番号は編集のたびに並び替わるため）
+        private bool _hasSelection;
+        private double _selFrom, _selTo;
+        private double _selAnchor;
+        private bool _selecting;
+        private List<NoteData> _clipboard = new List<NoteData>();
+
+        // 再生の速さ
+        private int _speedIndex;
+        private float Speed => Speeds[_speedIndex];
+
+        // ノーツ数と密度（譜面が変わったときだけ数え直す）
+        private ChartStats _stats;
+        private NoteData[] _statsNotes;
+        private TempoMap _statsTempo;
+
+        // 波形（1 秒あたり _peaksPerSecond 個の、音の大きさの最大値 0〜1）
+        private float[] _peaks;
+        private float _peaksPerSecond;
 
         // 表示
         private double _viewBeat;          // 判定ライン（画面の下の線）の位置の拍
@@ -92,6 +124,7 @@ namespace LunarTrails.Runtime.ChartEditing
         private bool _unsavedWarningOn;
         private string _songText, _difficultyText, _levelText, _offsetText;
         private readonly List<BpmRow> _bpmRows = new List<BpmRow>();   // BPM の変化点を 1 行ずつ入力する
+        private readonly List<BpmRow> _meterRows = new List<BpmRow>(); // 拍子の変化点（Value は「7/8」のような文字）
         private int _lastKeyboardControl;      // 入力欄から離れたら曲の情報を反映するため、前のフレームの入力先を覚える
         private double _confirmNewUntil;       // 未保存で「新規」を押したとき、もう一度押せば消える時刻まで
         private double _nextAutosaveAt;        // 次に自動保存を確かめる時刻
@@ -175,6 +208,11 @@ namespace LunarTrails.Runtime.ChartEditing
             _bpmRows.Clear();
             foreach (var b in d.bpm)
                 _bpmRows.Add(new BpmRow { Beat = b.beat.ToString(CultureInfo.InvariantCulture), Value = b.value.ToString(CultureInfo.InvariantCulture) });
+            _meterRows.Clear();
+            var meters = (d.meter ?? Array.Empty<MeterChangeData>()).ToList();
+            if (meters.Count == 0 || meters[0].beat > 1e-9) meters.Insert(0, new MeterChangeData { beat = 0, numerator = 4, denominator = 4 });
+            foreach (var m in meters)
+                _meterRows.Add(new BpmRow { Beat = m.beat.ToString(CultureInfo.InvariantCulture), Value = $"{m.numerator}/{m.denominator}" });
         }
 
         private void RebuildTempo()
@@ -188,6 +226,7 @@ namespace LunarTrails.Runtime.ChartEditing
                 _message = "BPM が正しくありません: " + e.Message;
                 _tempo = new TempoMap(new[] { (0.0, 120.0) });
             }
+            _meter = new MeterMap(_doc.Data.meter);
         }
 
         private double OffsetSeconds => _doc.Data.offsetMs / 1000.0;
@@ -255,7 +294,7 @@ namespace LunarTrails.Runtime.ChartEditing
         {
             double seconds = _preview.clip != null && _preview.isPlaying
                 ? _preview.time
-                : _previewStartSeconds + (Time.realtimeSinceStartupAsDouble - _previewStartRealtime);
+                : _previewStartSeconds + (Time.realtimeSinceStartupAsDouble - _previewStartRealtime) * Speed;
             double beat = SongSecondsToBeat(seconds);
 
             // 通り過ぎたノーツで叩く音を鳴らす
@@ -282,6 +321,7 @@ namespace LunarTrails.Runtime.ChartEditing
             {
                 _preview.clip = clip;
                 _preview.time = (float)_previewStartSeconds;
+                _preview.pitch = Speed;
                 _preview.Play();
             }
             else
@@ -396,6 +436,16 @@ namespace LunarTrails.Runtime.ChartEditing
                 case KeyCode.Alpha5: SelectTool(Tool.Flick); break;
                 case KeyCode.Alpha6: SelectTool(Tool.Trail); break;
                 case KeyCode.Alpha7: SelectTool(Tool.Guide); break;
+                case KeyCode.Alpha8: SelectTool(Tool.Select); break;
+                case KeyCode.C when ctrl: CopySelection(cut: false); break;
+                case KeyCode.X when ctrl: CopySelection(cut: true); break;
+                case KeyCode.V when ctrl: PasteClipboard(); break;
+                case KeyCode.A when ctrl: SelectAll(); break;
+                case KeyCode.Delete:
+                case KeyCode.Backspace:
+                    DeleteSelection();
+                    break;
+                case KeyCode.M: MirrorSelection(); break;
                 case KeyCode.Q: _divisionIndex = Mathf.Max(0, _divisionIndex - 1); break;
                 case KeyCode.E: _divisionIndex = Mathf.Min(EditorGrid.Divisions.Length - 1, _divisionIndex + 1); break;
                 case KeyCode.LeftBracket: ChangeNewSize(-1); break;
@@ -406,13 +456,13 @@ namespace LunarTrails.Runtime.ChartEditing
                 case KeyCode.Home: _viewBeat = 0; break;
                 case KeyCode.UpArrow: _viewBeat += 1.0 / DivisionsPerBeat; break;
                 case KeyCode.DownArrow: _viewBeat = Math.Max(0, _viewBeat - 1.0 / DivisionsPerBeat); break;
-                case KeyCode.PageUp: _viewBeat += 4; break;
-                case KeyCode.PageDown: _viewBeat = Math.Max(0, _viewBeat - 4); break;
+                case KeyCode.PageUp: _viewBeat += _meter.BeatsPerMeasureAt(_viewBeat); break;
+                case KeyCode.PageDown: _viewBeat = Math.Max(0, _viewBeat - _meter.BeatsPerMeasureAt(Math.Max(0, _viewBeat - 1e-6))); break;
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter:
                     FinishTrail();
                     break;
-                case KeyCode.Escape: CancelPlacing(); break;
+                case KeyCode.Escape: CancelPlacing(); _hasSelection = false; break;
                 case KeyCode.F: ToggleEndFlick(); break;
                 case KeyCode.Z when ctrl: if (e.shift) Redo(); else Undo(); break;
                 case KeyCode.Y when ctrl: Redo(); break;
@@ -521,6 +571,12 @@ namespace LunarTrails.Runtime.ChartEditing
             }
             if (e.button != 0) return;
 
+            if (_tool == Tool.Select)
+            {
+                HandleSelectMouse(e, beat);
+                return;
+            }
+
             switch (e.type)
             {
                 case EventType.MouseDown:
@@ -537,6 +593,88 @@ namespace LunarTrails.Runtime.ChartEditing
                     e.Use();
                     break;
             }
+        }
+
+        // ---- 範囲選択 ----
+        // 「範囲選択」のときに上下へドラッグすると、その拍の範囲のノーツ（すべてのレーン）を選ぶ。
+
+        private void HandleSelectMouse(Event e, double beat)
+        {
+            switch (e.type)
+            {
+                case EventType.MouseDown:
+                    _selecting = true;
+                    _selAnchor = beat;
+                    SetSelection(beat, beat);
+                    break;
+                case EventType.MouseDrag:
+                    if (_selecting) SetSelection(_selAnchor, beat);
+                    break;
+                case EventType.MouseUp:
+                    if (_selecting) SetSelection(_selAnchor, beat);
+                    _selecting = false;
+                    break;
+            }
+            e.Use();
+        }
+
+        private void SetSelection(double a, double b)
+        {
+            _hasSelection = true;
+            _selFrom = Math.Min(a, b);
+            _selTo = Math.Max(a, b);
+        }
+
+        private int SelectedCount => _hasSelection ? NoteSelection.Count(_doc, _selFrom, _selTo) : 0;
+
+        private void SelectAll()
+        {
+            if (_doc.Notes.Count == 0) return;
+            SetSelection(0, _doc.Notes.Max(n => n.beat));
+            _message = $"全部（{SelectedCount} 個）を選びました。";
+        }
+
+        private void CopySelection(bool cut)
+        {
+            if (!_hasSelection || SelectedCount == 0)
+            {
+                _message = "コピーするには、先に「範囲選択」（8）でドラッグして範囲を選んでください。";
+                return;
+            }
+            FinishTrail();
+            _clipboard = NoteSelection.Copy(_doc, _selFrom, _selTo);
+            if (cut) NoteSelection.Delete(_doc, _selFrom, _selTo);
+            _message = $"{_clipboard.Count} 個を{(cut ? "切り取り" : "コピー")}ました。Ctrl+V で今の位置（下の線）に貼り付けます。";
+        }
+
+        private void PasteClipboard()
+        {
+            if (_clipboard.Count == 0)
+            {
+                _message = "貼り付けるノーツがありません（先にコピーしてください）。";
+                return;
+            }
+            FinishTrail();
+            double at = EditorGrid.SnapBeat(_viewBeat, DivisionsPerBeat);
+            NoteSelection.Paste(_doc, _clipboard, at);
+            SetSelection(at, at + _clipboard.Max(n => n.beat));
+            _message = $"{_clipboard.Count} 個を {at:0.##} 拍目に貼り付けました。";
+        }
+
+        private void DeleteSelection()
+        {
+            if (!_hasSelection || SelectedCount == 0) return;
+            int count = SelectedCount;
+            _buildingTrail = null;
+            NoteSelection.Delete(_doc, _selFrom, _selTo);
+            _message = $"{count} 個を消しました。";
+        }
+
+        private void MirrorSelection()
+        {
+            if (!_hasSelection || SelectedCount == 0) return;
+            NoteSelection.Mirror(_doc, _selFrom, _selTo);
+            _message = $"{SelectedCount} 個を左右反転しました。";
         }
 
         private void OnLeftDown(double beat, NotePicker.Column column)
@@ -683,20 +821,38 @@ namespace LunarTrails.Runtime.ChartEditing
             for (int i = 1; i < EditorGrid.MouseColumns; i++) // マウスレーンの 1/16 の目盛り
                 Fill(new Rect(MouseX(i / (float)EditorGrid.MouseColumns), top, 1, height), new Color(1, 1, 1, i % 4 == 0 ? 0.08f : 0.03f));
 
-            // 拍の線（4 拍ごとに太く、小節の番号を出す）
+            // 拍の線
             double firstBeat = Math.Max(0, EditorGrid.FloorBeat(YToBeat(height), DivisionsPerBeat));
             double lastBeat = YToBeat(0);
             double step = 1.0 / DivisionsPerBeat;
             for (double b = firstBeat; b <= lastBeat; b += step)
             {
                 double rounded = Math.Round(b * DivisionsPerBeat) / DivisionsPerBeat;
-                float y = BeatToY(rounded);
                 bool isBeat = Math.Abs(rounded - Math.Round(rounded)) < 1e-6;
-                bool isMeasure = isBeat && ((int)Math.Round(rounded)) % 4 == 0;
-                var color = isMeasure ? new Color(1, 1, 1, 0.5f) : isBeat ? new Color(1, 1, 1, 0.22f) : new Color(1, 1, 1, 0.07f);
-                Fill(new Rect(ChartLeft, y, TotalWidth, isMeasure ? 2 : 1), color);
-                if (isMeasure)
-                    GUI.Label(new Rect(ChartLeft - 78, y - 12, 70, 24), $"{(int)Math.Round(rounded) / 4 + 1} 小節", _measureLabel);
+                Fill(new Rect(ChartLeft, BeatToY(rounded), TotalWidth, 1), isBeat ? new Color(1, 1, 1, 0.22f) : new Color(1, 1, 1, 0.07f));
+            }
+
+            // 小節の線と番号（拍子に合わせる）
+            int firstMeasure = _meter.Locate(firstBeat).measure;
+            int lastMeasure = _meter.Locate(Math.Max(0, lastBeat)).measure + 1;
+            for (int m = firstMeasure; m <= lastMeasure; m++)
+            {
+                double mb = _meter.MeasureStartBeat(m);
+                if (mb > lastBeat + 1e-6) break;
+                float y = BeatToY(mb);
+                Fill(new Rect(ChartLeft, y, TotalWidth, 2), new Color(1, 1, 1, 0.5f));
+                GUI.Label(new Rect(ChartLeft - 78, y - 12, 70, 24), $"{m + 1} 小節", _measureLabel);
+            }
+
+            DrawWaveform();
+
+            // 選んでいる範囲
+            if (_hasSelection)
+            {
+                float yTop = BeatToY(_selTo) - NoteHeight, yBottom = BeatToY(_selFrom) + NoteHeight;
+                Fill(new Rect(ChartLeft - 4, yTop, TotalWidth + 8, yBottom - yTop), new Color(0.3f, 0.6f, 1f, 0.18f));
+                Fill(new Rect(ChartLeft - 4, yTop, TotalWidth + 8, 1), new Color(0.4f, 0.7f, 1f, 0.9f));
+                Fill(new Rect(ChartLeft - 4, yBottom, TotalWidth + 8, 1), new Color(0.4f, 0.7f, 1f, 0.9f));
             }
 
             // ノーツ（ロングとトレイルの帯を先に描き、頭を上に重ねる）
@@ -709,6 +865,29 @@ namespace LunarTrails.Runtime.ChartEditing
 
             // 判定ライン（今の位置）
             Fill(new Rect(ChartLeft - 8, LineY - 1, TotalWidth + 16, 3), _previewing ? new Color(1f, 0.4f, 0.4f) : Color.white);
+        }
+
+        // 譜面の右に曲の波形を出す（音の大きさを横棒の長さで）
+        private void DrawWaveform()
+        {
+            if (_peaks == null || _peaks.Length == 0 || _peaksPerSecond <= 0) return;
+            float x0 = ChartLeft + TotalWidth + 10;
+            float width = Mathf.Min(64f, Screen.width - (ShowHelpPanel ? HelpPanelWidth : 0f) - x0 - 8);
+            if (width < 16) return;
+            Fill(new Rect(x0, 0, width, Screen.height), new Color(0, 0, 0, 0.25f));
+            const int rowHeight = 2;
+            for (int y = 0; y < Screen.height; y += rowHeight)
+            {
+                double seconds = BeatToSongSeconds(YToBeat(y + rowHeight * 0.5f));
+                int i = (int)(seconds * _peaksPerSecond);
+                if (i < 0 || i >= _peaks.Length) continue;
+                // その行にかかる区間の最大値を使う（拡大・縮小しても山を見落とさないように）
+                double nextSeconds = BeatToSongSeconds(YToBeat(y - rowHeight * 0.5f));
+                int j = Mathf.Clamp((int)(nextSeconds * _peaksPerSecond), i, _peaks.Length - 1);
+                float amp = 0f;
+                for (int k = i; k <= j; k++) amp = Mathf.Max(amp, _peaks[k]);
+                Fill(new Rect(x0, y, Mathf.Max(1f, amp * width), rowHeight), new Color(0.45f, 0.75f, 0.95f, 0.8f));
+            }
         }
 
         private void DrawBody(NoteData n)
@@ -794,6 +973,13 @@ namespace LunarTrails.Runtime.ChartEditing
             float y = BeatToY(beat);
             var ghost = new Color(1, 1, 1, 0.25f);
 
+            if (_tool == Tool.Select)
+            {
+                // 範囲選択では、マウスの位置の拍に横線を出すだけ
+                Fill(new Rect(ChartLeft, y, TotalWidth, 1), new Color(0.4f, 0.7f, 1f, 0.8f));
+                return;
+            }
+
             if (_longPlacing)
             {
                 float y0 = BeatToY(_longStartBeat);
@@ -867,8 +1053,13 @@ namespace LunarTrails.Runtime.ChartEditing
                 ? $"幅 {_newSize * EditorGrid.MouseColumns:0}/16（[ ] で変更）"
                 : $"幅 {_newWidth} レーン（[ ] で変更）", _richLabel);
             GUILayout.Label($"拍の細かさ：<b>{EditorGrid.DivisionName(DivisionsPerBeat)}</b>（Q / E）", _richLabel);
-            GUILayout.Label($"今の位置：{_viewBeat / 4 + 1:0.00} 小節（{_viewBeat:0.##} 拍、{BeatToSongSeconds(_viewBeat):0.000} 秒）", _richLabel);
-            GUILayout.Label($"ノーツ {_doc.Notes.Count} 個", _richLabel);
+            var (measure, inMeasure) = _meter.Locate(_viewBeat);
+            GUILayout.Label($"今の位置：{measure + 1} 小節 + {inMeasure:0.##} 拍（{_viewBeat:0.##} 拍目、{BeatToSongSeconds(_viewBeat):0.000} 秒）", _richLabel);
+
+            DrawSelectionPanel();
+
+            GUILayout.Space(8);
+            DrawStats();
 
             GUILayout.Space(8);
             GUILayout.Label("<b>曲の情報</b>（入力欄から離れると反映）", _richLabel);
@@ -877,6 +1068,7 @@ namespace LunarTrails.Runtime.ChartEditing
             _levelText = LabeledField("レベル", _levelText);
             _offsetText = LabeledField("オフセット ms", _offsetText);
             DrawBpmRows();
+            DrawMeterRows();
 
             GUILayout.Space(8);
             GUILayout.Label("<b>ファイル</b>", _richLabel);
@@ -885,6 +1077,11 @@ namespace LunarTrails.Runtime.ChartEditing
             GUILayout.Label(_audio != null ? $"音声：{_audio.name}（{_audio.length:0.0} 秒）" : "音声：なし", _smallLabel);
 
             GUILayout.Space(8);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("速さ", _richLabel, GUILayout.Width(50));
+            _speedIndex = GUILayout.SelectionGrid(_speedIndex, SpeedNames, SpeedNames.Length, GUILayout.Width(PanelContentWidth - 56));
+            GUILayout.EndHorizontal();
+            GUILayout.Label("試し聞き（Space）と試しプレイの速さ。遅くすると音の高さも下がります", _smallLabel);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("試しプレイ（P）")) TestPlay(fromStart: false);
             if (GUILayout.Button("最初から")) TestPlay(fromStart: true);
@@ -928,6 +1125,9 @@ namespace LunarTrails.Runtime.ChartEditing
                 "トレイル：始点をクリック → 通過点をクリック（Shift でなめらか）→ Enter\n" +
                 "F：トレイルの終点フリック\n" +
                 "1〜7：ノーツの種類　[ ]：幅\n" +
+                "8：範囲選択（上下にドラッグ）\n" +
+                "Ctrl+C / X / V：コピー / 切り取り / 貼り付け（今の位置へ）\n" +
+                "Ctrl+A：全部選ぶ　M：左右反転　Delete：消す\n" +
                 "ホイール：スクロール（Shift で速く）\n" +
                 "Ctrl+ホイール：拡大・縮小\n" +
                 "↑↓：1 目盛り　PageUp/Down：1 小節　Home：最初へ\n" +
@@ -1008,6 +1208,89 @@ namespace LunarTrails.Runtime.ChartEditing
             return value;
         }
 
+        // 範囲選択の欄（選んでいるとき、またはコピーしたものがあるときだけ出す）
+        private void DrawSelectionPanel()
+        {
+            if (!_hasSelection && _clipboard.Count == 0) return;
+            GUILayout.Space(8);
+            GUILayout.Label("<b>範囲選択</b>", _richLabel);
+            if (_hasSelection)
+                GUILayout.Label($"{_selFrom:0.##}〜{_selTo:0.##} 拍目（{SelectedCount} 個）", _richLabel);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("コピー")) CopySelection(cut: false);
+            if (GUILayout.Button("切り取り")) CopySelection(cut: true);
+            if (GUILayout.Button("貼り付け")) PasteClipboard();
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("左右反転")) MirrorSelection();
+            if (GUILayout.Button("削除")) DeleteSelection();
+            if (GUILayout.Button("選択をやめる")) _hasSelection = false;
+            GUILayout.EndHorizontal();
+        }
+
+        // ノーツ数と密度
+        private void DrawStats()
+        {
+            if (_stats == null || !ReferenceEquals(_statsNotes, _doc.Data.notes) || !ReferenceEquals(_statsTempo, _tempo))
+            {
+                _stats = ChartStats.Compute(_doc.Notes, _tempo);
+                _statsNotes = _doc.Data.notes;
+                _statsTempo = _tempo;
+            }
+            GUILayout.Label($"<b>ノーツ {_stats.Total} 個</b>（ガイドを除く）", _richLabel);
+            var parts = _stats.Counts.Where(c => c.count > 0).Select(c => $"{TypeNames[c.type]} {c.count}");
+            string detail = string.Join("・", parts);
+            if (detail.Length > 0) GUILayout.Label(detail, _smallLabel);
+            if (_stats.Total > 0)
+            {
+                int peakMeasure = _meter.Locate(_stats.PeakBeat).measure + 1;
+                GUILayout.Label($"いちばん混む所：{peakMeasure} 小節あたり、1 秒に {_stats.PeakPerSecond} 個（平均 {_stats.AveragePerSecond:0.0} 個）", _smallLabel);
+            }
+        }
+
+        // 拍子の変化点を 1 行ずつ：「位置（拍）」「拍子（7/8 など）」「×」
+        private void DrawMeterRows()
+        {
+            GUILayout.Label("拍子（位置は拍、例：4/4・3/4・7/8）", _richLabel);
+            int remove = -1;
+            for (int i = 0; i < _meterRows.Count; i++)
+            {
+                var row = _meterRows[i];
+                GUILayout.BeginHorizontal();
+                if (i == 0)
+                    GUILayout.Label("最初", _richLabel, GUILayout.Width(70));
+                else
+                    row.Beat = GUILayout.TextField(row.Beat ?? "", GUILayout.Width(70));
+                row.Value = GUILayout.TextField(row.Value ?? "", GUILayout.Width(PanelContentWidth - 70 - 40 - 12));
+                if (i > 0 && GUILayout.Button("×", GUILayout.Width(36))) remove = i;
+                GUILayout.EndHorizontal();
+            }
+            if (remove > 0)
+            {
+                _meterRows.RemoveAt(remove);
+                GUIUtility.keyboardControl = 0;
+                ApplyHeader(quiet: false);
+            }
+            if (GUILayout.Button("＋ 今の小節から拍子を変える"))
+            {
+                // 今いる小節の頭から変える（小節の途中から変えると数えにくいため）
+                var (m, _) = _meter.Locate(_viewBeat);
+                double beat = _meter.MeasureStartBeat(m);
+                _meterRows.Add(new BpmRow { Beat = beat.ToString(CultureInfo.InvariantCulture), Value = "3/4" });
+                GUIUtility.keyboardControl = 0;
+                ApplyHeader(quiet: false);
+            }
+        }
+
+        private static bool TryParseMeter(string text, out int numerator, out int denominator)
+        {
+            numerator = denominator = 0;
+            var parts = (text ?? "").Split('/');
+            return parts.Length == 2
+                && int.TryParse(parts[0].Trim(), out numerator) && int.TryParse(parts[1].Trim(), out denominator)
+                && numerator > 0 && numerator <= 64 && (denominator == 1 || denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16 || denominator == 32);
+        }
+
         // BPM の変化点を 1 行ずつ：「位置（拍）」「BPM」「×」。最初の行（0 拍目）は消せない
         private void DrawBpmRows()
         {
@@ -1075,8 +1358,31 @@ namespace LunarTrails.Runtime.ChartEditing
                 bpm.Add(new BpmChangeData { beat = beat, value = value });
             }
 
+            var meter = new List<MeterChangeData>();
+            for (int i = 0; i < _meterRows.Count; i++)
+            {
+                var row = _meterRows[i];
+                double beat = 0;
+                if (i > 0 && (!double.TryParse(row.Beat?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out beat) || beat <= 0))
+                {
+                    _message = $"拍子の {i + 1} 行目の位置「{row.Beat}」が読めません。0 より大きい拍の数を入れてください。";
+                    return;
+                }
+                if (!TryParseMeter(row.Value, out int num, out int den))
+                {
+                    _message = $"拍子の {i + 1} 行目「{row.Value}」が読めません。「3/4」や「7/8」のように入れてください。";
+                    return;
+                }
+                meter.Add(new MeterChangeData { beat = beat, numerator = num, denominator = den });
+            }
+            // 4/4 だけなら保存しない（拍子の指定がない譜面と同じ）
+            if (meter.Count == 1 && meter[0].numerator == 4 && meter[0].denominator == 4) meter.Clear();
+
             var d0 = _doc.Data;
-            bool same = d0.song == _songText && d0.difficulty == _difficultyText && d0.level == level && d0.offsetMs == offset
+            var oldMeter = d0.meter ?? Array.Empty<MeterChangeData>();
+            bool sameMeter = oldMeter.Length == meter.Count
+                && oldMeter.Zip(meter.OrderBy(m => m.beat), (a, b) => a.beat == b.beat && a.numerator == b.numerator && a.denominator == b.denominator).All(x => x);
+            bool same = sameMeter && d0.song == _songText && d0.difficulty == _difficultyText && d0.level == level && d0.offsetMs == offset
                 && d0.bpm.Length == bpm.Count && d0.bpm.Zip(bpm.OrderBy(b => b.beat), (a, b) => a.beat == b.beat && a.value == b.value).All(x => x);
             if (same) return;
 
@@ -1087,6 +1393,7 @@ namespace LunarTrails.Runtime.ChartEditing
                 d.level = level;
                 d.offsetMs = offset;
                 d.bpm = bpm.ToArray();
+                d.meter = meter.ToArray();
             });
             RebuildTempo();
             RefreshHeaderTexts();
@@ -1240,7 +1547,54 @@ namespace LunarTrails.Runtime.ChartEditing
                 _audio = DownloadHandlerAudioClip.GetContent(request);
                 _audio.name = fileName;
                 _message = "音声を読み込みました。";
+                _peaks = null;
+                if (BrowserFiles.IsAvailable) BrowserFiles.ComputePeaks(uri, gameObject.name, nameof(OnBrowserPeaks), WaveformPeaksPerSecond);
+                else StartCoroutine(ComputePeaksFromClip(_audio));
             }
+        }
+
+        // ===== 波形 =====
+
+        private const int WaveformPeaksPerSecond = 100;
+
+        // ブラウザ版：JavaScript で音声を読んで作った波形が「1 秒あたりの数 + 改行 + 値をカンマでつないだもの」で届く
+        public void OnBrowserPeaks(string payload)
+        {
+            var (rateText, values) = BrowserFiles.SplitPayload(payload);
+            if (!float.TryParse(rateText, NumberStyles.Float, CultureInfo.InvariantCulture, out float rate) || rate <= 0) return;
+            var parts = values.Split(',');
+            var peaks = new float[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+                float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out peaks[i]);
+            _peaks = peaks;
+            _peaksPerSecond = rate;
+        }
+
+        // Unity 上・単体アプリ：AudioClip から音の大きさを読む（少しずつ読んで、フレームをまたいで進める）
+        private IEnumerator ComputePeaksFromClip(AudioClip clip)
+        {
+            if (clip == null || clip.channels <= 0 || clip.frequency <= 0) yield break;
+            int samplesPerPeak = Mathf.Max(1, clip.frequency / WaveformPeaksPerSecond);
+            int peakCount = Mathf.CeilToInt(clip.samples / (float)samplesPerPeak);
+            var peaks = new float[peakCount];
+            int framesPerChunk = samplesPerPeak * 200; // 2 秒分ずつ
+            var buffer = new float[framesPerChunk * clip.channels];
+            for (int start = 0; start < clip.samples; start += framesPerChunk)
+            {
+                int frames = Mathf.Min(framesPerChunk, clip.samples - start);
+                if (frames < framesPerChunk) buffer = new float[frames * clip.channels];
+                if (!clip.GetData(buffer, start)) yield break; // 読めない形式なら波形は出さない
+                for (int f = 0; f < frames; f++)
+                {
+                    int p = (start + f) / samplesPerPeak;
+                    for (int c = 0; c < clip.channels; c++)
+                        peaks[p] = Mathf.Max(peaks[p], Mathf.Abs(buffer[f * clip.channels + c]));
+                }
+                if (clip != _audio) yield break; // 読み込み中に別の音声に変わった
+                yield return null;
+            }
+            _peaks = peaks;
+            _peaksPerSecond = clip.frequency / (float)samplesPerPeak;
         }
 
         // ===== 試しプレイ =====
@@ -1254,6 +1608,7 @@ namespace LunarTrails.Runtime.ChartEditing
             {
                 var chart = _doc.Build();
                 double startBeat = fromStart ? 0 : Math.Max(0, _viewBeat);
+                _player.Speed = Speed;
                 if (startBeat <= 0)
                 {
                     _player.Play(chart, _audio);

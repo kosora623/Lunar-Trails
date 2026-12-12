@@ -21,6 +21,7 @@ namespace LunarTrails.Runtime.Web
         [DllImport("__Internal")] private static extern void LunarTrails_EnableDrop(string gameObject, string chartMethod, string audioMethod);
         [DllImport("__Internal")] private static extern void LunarTrails_Download(string fileName, string text);
         [DllImport("__Internal")] private static extern void LunarTrails_SetUnsavedWarning(int on);
+        [DllImport("__Internal")] private static extern void LunarTrails_ComputePeaks(string url, string gameObject, string method, int peaksPerSecond);
 
         /// <summary>ファイルを選ばせて、中身の文字列を渡す（譜面用）。</summary>
         public static void OpenText(string gameObject, string method, string accept) => LunarTrails_OpenFile(gameObject, method, accept, 1);
@@ -34,6 +35,12 @@ namespace LunarTrails.Runtime.Web
         public static void Download(string fileName, string text) => LunarTrails_Download(fileName, text);
 
         public static void SetUnsavedWarning(bool on) => LunarTrails_SetUnsavedWarning(on ? 1 : 0);
+
+        /// <summary>
+        /// 音声（blob: の URL）をブラウザで読み、波形（1 秒あたり peaksPerSecond 個の音の大きさ）を作って渡す。
+        /// 「1 秒あたりの数 + 改行 + 値をカンマでつないだもの」が届く。
+        /// </summary>
+        public static void ComputePeaks(string url, string gameObject, string method, int peaksPerSecond) => LunarTrails_ComputePeaks(url, gameObject, method, peaksPerSecond);
 #else
         public static bool IsAvailable => false;
 
@@ -42,6 +49,7 @@ namespace LunarTrails.Runtime.Web
         public static void EnableDrop(string gameObject, string chartMethod, string audioMethod) { }
         public static void Download(string fileName, string text) { }
         public static void SetUnsavedWarning(bool on) { }
+        public static void ComputePeaks(string url, string gameObject, string method, int peaksPerSecond) { }
 #endif
 
         /// <summary>「ファイル名 + 改行 + 中身」を分ける。</summary>
