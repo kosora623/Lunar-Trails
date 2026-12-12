@@ -101,6 +101,7 @@ namespace LunarTrails.Core.Editing
         {
             d.version = ChartBuilder.SupportedVersion;
             d.bpm = (d.bpm ?? Array.Empty<BpmChangeData>()).OrderBy(b => b.beat).ToArray();
+            d.meter = (d.meter ?? Array.Empty<MeterChangeData>()).OrderBy(m => m.beat).ToArray();
             d.notes = (d.notes ?? Array.Empty<NoteData>()).OrderBy(n => n.beat).ToArray();
             foreach (var n in d.notes)
             {
@@ -122,6 +123,7 @@ namespace LunarTrails.Core.Editing
             level = d.level,
             offsetMs = d.offsetMs,
             bpm = d.bpm?.Select(b => new BpmChangeData { beat = b.beat, value = b.value }).ToArray(),
+            meter = d.meter?.Select(m => new MeterChangeData { beat = m.beat, numerator = m.numerator, denominator = m.denominator }).ToArray(),
             notes = d.notes?.Select(Clone).ToArray(),
         };
 

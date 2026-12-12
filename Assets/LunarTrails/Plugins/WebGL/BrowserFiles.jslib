@@ -72,6 +72,37 @@ var LunarTrailsBrowserFiles = {
     setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1000);
   },
 
+  // 音声をブラウザで読んで、波形（区間ごとの音の大きさの最大値）を作る
+  LunarTrails_ComputePeaks__deps: ['$LTFiles'],
+  LunarTrails_ComputePeaks: function (urlPtr, goPtr, methodPtr, peaksPerSecond) {
+    var url = UTF8ToString(urlPtr);
+    var go = UTF8ToString(goPtr);
+    var method = UTF8ToString(methodPtr);
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    var ctx = new Ctx();
+    fetch(url).then(function (r) { return r.arrayBuffer(); })
+      .then(function (buf) { return ctx.decodeAudioData(buf); })
+      .then(function (audio) {
+        var per = Math.max(1, Math.floor(audio.sampleRate / peaksPerSecond));
+        var count = Math.ceil(audio.length / per);
+        var peaks = new Float32Array(count);
+        for (var c = 0; c < audio.numberOfChannels; c++) {
+          var data = audio.getChannelData(c);
+          for (var i = 0; i < data.length; i++) {
+            var v = Math.abs(data[i]);
+            var p = (i / per) | 0;
+            if (v > peaks[p]) peaks[p] = v;
+          }
+        }
+        var parts = new Array(count);
+        for (var k = 0; k < count; k++) parts[k] = peaks[k].toFixed(3);
+        LTFiles.send(go, method, String(audio.sampleRate / per) + '\n' + parts.join(','));
+      })
+      .catch(function (e) { console.warn('波形を作れませんでした', e); })
+      .then(function () { if (ctx.close) ctx.close(); });
+  },
+
   // 未保存の変更があるとき、タブを閉じる前に確認を出す
   LunarTrails_SetUnsavedWarning: function (on) {
     window.onbeforeunload = on ? function (e) { e.preventDefault(); e.returnValue = ''; return ''; } : null;

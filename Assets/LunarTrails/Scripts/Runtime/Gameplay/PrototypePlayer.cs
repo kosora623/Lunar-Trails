@@ -161,6 +161,16 @@ namespace LunarTrails.Runtime.Gameplay
         /// </summary>
         public bool ShowResultOnHud { get; set; } = true;
 
+        /// <summary>
+        /// 曲の速さ（1 = ふつう）。譜面エディタでゆっくり試しプレイするときに使う。Play の前に設定する。
+        /// 遅くしても判定の幅（秒）は曲の中の時間で数えるので、実際の時間では少しゆるくなる。
+        /// </summary>
+        public float Speed
+        {
+            get => GetComponent<AudioSourceSongClock>().Speed;
+            set => GetComponent<AudioSourceSongClock>().Speed = value;
+        }
+
         /// <summary>今遊んでいる譜面（プレイ中でなければ最後に遊んだ譜面）</summary>
         public Chart CurrentChart => _chart;
 

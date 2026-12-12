@@ -17,10 +17,17 @@ namespace LunarTrails.Runtime.Audio
     {
         [SerializeField] private AudioSource _source;
 
-        private double _startDspTime;
+        private double _playDspTime;   // 鳴らし始める（鳴らし始めた）dspTime
+        private double _startAt;       // 曲のどこから鳴らすか（秒）
         private bool _scheduled;
 
-        public double SongTime => _scheduled ? AudioSettings.dspTime - _startDspTime : 0.0;
+        /// <summary>
+        /// 再生の速さ（1 = ふつう、0.5 = 半分の速さ）。譜面エディタでゆっくり確かめるときに使う。
+        /// AudioSource の pitch で変えるので、音の高さも変わる。Play の前に設定する。
+        /// </summary>
+        public float Speed { get; set; } = 1f;
+
+        public double SongTime => _scheduled ? _startAt + (AudioSettings.dspTime - _playDspTime) * Speed : 0.0;
 
         public bool IsPlaying => _scheduled;
 
@@ -42,9 +49,11 @@ namespace LunarTrails.Runtime.Audio
         public void Play(double delaySeconds, double startAt = 0)
         {
             if (startAt < 0) startAt = 0;
+            if (Speed <= 0f) Speed = 1f;
             double playDspTime = AudioSettings.dspTime + delaySeconds;
-            // 曲の頭（0 秒）が鳴るはずだった時刻を基準にする。途中から鳴らすなら、その分だけ前になる
-            _startDspTime = playDspTime - startAt;
+            _playDspTime = playDspTime;
+            _startAt = startAt;
+            _source.pitch = Speed;
             var clip = _source.clip;
             if (clip != null && startAt < clip.length)
             {
@@ -62,7 +71,7 @@ namespace LunarTrails.Runtime.Audio
         /// 曲の再生位置（秒）を、AudioSettings.dspTime の時刻に直す。
         /// 叩く音を AudioSource.PlayScheduled で正確な時刻に鳴らすときに使う。
         /// </summary>
-        public double SongTimeToDspTime(double songTime) => _startDspTime + songTime;
+        public double SongTimeToDspTime(double songTime) => _playDspTime + (songTime - _startAt) / Speed;
 
         public void Stop()
         {

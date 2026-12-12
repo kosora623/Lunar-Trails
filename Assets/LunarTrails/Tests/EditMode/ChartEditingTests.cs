@@ -155,5 +155,14 @@ namespace LunarTrails.Core.Tests
             NoteEditing.Resize(flick, +3);
             Assert.AreEqual(0.25f, flick.size, 1e-6);
         }
+
+        [Test]
+        public void 拍の細かさを音符の長さで呼ぶ()
+        {
+            Assert.AreEqual("16 分", EditorGrid.DivisionName(4));
+            Assert.AreEqual("32 分", EditorGrid.DivisionName(8));
+            Assert.AreEqual("12 分（3 連）", EditorGrid.DivisionName(3));
+            Assert.AreEqual("24 分（3 連）", EditorGrid.DivisionName(6));
+        }
     }
 }
