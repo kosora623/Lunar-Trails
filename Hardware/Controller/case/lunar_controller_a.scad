@@ -17,6 +17,7 @@
 //   "knob_base"               つまみの下半分（スライドボリュームのレバーに差す。中にマイクロスイッチ）
 //   "knob_shell"              つまみの上半分（押すとクリック。後ろを軸にして前が沈む）
 //   "thumb_bar"               親指のバー（2 本刷る。左右共通）
+//   "thumb_bar_x2"            親指のバー 2 本を並べて一度に刷る
 //   "palm"                    手のひらの台（2 個刷る。色を変えて刷り、天板に貼る）
 //   "assembly"                組み上がりの確認用（印刷しない）
 part = "assembly";
@@ -51,6 +52,9 @@ thumb_span = 8;          // バーの長さ（弧の片側の角度）
 thumb_w = 15;
 thumb_sw = 5;            // バーの下の 2 個のスイッチの位置（弧の角度）
 bar_t = 4.5;
+stem_cross_l = 4.5;      // MX 軸の十字の受け（長さ）。実物 4.0mm。刺さらなければ大きく、ゆるければ小さく
+stem_cross_w = 1.55;     // 同（幅）。実物 1.3mm
+stem_boss_d = 5.9;
 
 /* [手のひらの台] */
 palm_x = 76;
@@ -293,11 +297,16 @@ module thumb_bar() {
         union() {
             linear_extrude(height = bar_t) bar_2d();
             // MX スイッチの軸に差す十字の受け
-            for (s = [-1, 1]) translate(arc_pt(s * thumb_sw)) translate([0, 0, -3.8]) cylinder(d = 5.6, h = 3.81);
+            for (s = [-1, 1]) translate(arc_pt(s * thumb_sw)) translate([0, 0, -3.8]) cylinder(d = stem_boss_d, h = 3.81);
         }
         for (s = [-1, 1]) translate(arc_pt(s * thumb_sw)) rotate([0, 0, s * thumb_sw]) translate([0, 0, -3.81]) {
-            translate([-2.1, -0.65, 0]) cube([4.2, 1.3, 4]);
-            translate([-0.65, -2.1, 0]) cube([1.3, 4.2, 4]);
+            translate([-stem_cross_l / 2, -stem_cross_w / 2, 0]) cube([stem_cross_l, stem_cross_w, 4]);
+            translate([-stem_cross_w / 2, -stem_cross_l / 2, 0]) cube([stem_cross_w, stem_cross_l, 4]);
+            // 入口を少し広げて差し込みやすくする
+            for (r = [0, 90]) rotate([0, 0, r]) hull() {
+                translate([-stem_cross_l / 2 - 0.4, -stem_cross_w / 2 - 0.4, -0.01]) cube([stem_cross_l + 0.8, stem_cross_w + 0.8, 0.01]);
+                translate([-stem_cross_l / 2, -stem_cross_w / 2, 0.5]) cube([stem_cross_l, stem_cross_w, 0.01]);
+            }
         }
     }
 }
@@ -341,5 +350,6 @@ else if (part == "joiner") joiner();
 else if (part == "knob_base") knob_base();
 else if (part == "knob_shell") translate([0, 0, -(hinge_z - 2.5)]) knob_shell(); // 開いた側を下に。中はサポートあり
 else if (part == "thumb_bar") translate([0, 0, bar_t]) rotate([180, 0, 0]) thumb_bar();
+else if (part == "thumb_bar_x2") for (y = [0, 24]) translate([0, y, bar_t]) rotate([180, 0, 0]) thumb_bar();
 else if (part == "palm") palm();
 else if (part == "assembly") assembly();

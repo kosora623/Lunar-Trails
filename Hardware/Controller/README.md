@@ -78,7 +78,7 @@ ADC_VREF と AGND を使うと、普通の 3V3・GND より読み取りの揺れ
 | `joiner.stl`（左右をつなぐ板） | 4 | 何色でも | そのまま |
 | `knob_base.stl`（つまみの下半分） | 1 | 黒 | そのまま。サポート不要 |
 | `knob_shell.stl`（つまみの上半分） | 1 | 白・パール | 開いた側が下。中にサポートあり |
-| `thumb_bar.stl`（親指のバー） | 2 | 白・パール | 上面をベッドに向けて（書き出したまま）。サポート不要 |
+| `thumb_bar.stl`（親指のバー） | 2 | 白・パール | 上面をベッドに向けて（書き出したまま）。サポート不要。2 本まとめて刷るなら `thumb_bar_x2.stl` を 1 回 |
 | `palm.stl`（手のひらの台） | 2 | グレー | そのまま。サポート不要 |
 
 PLA、0.2mm、インフィル 20% くらいで十分。天板は上面がベッド側（ラフト側）になるので、つや消しのざらっとした面になる（月面っぽい）。
@@ -87,12 +87,13 @@ PLA、0.2mm、インフィル 20% くらいで十分。天板は上面がベッ�
 
 ```sh
 cd case
-for p in top_l top_r bottom_l bottom_r joiner knob_base knob_shell thumb_bar palm; do openscad --export-format binstl -D "part=\"$p\"" -o "stl_a/$p.stl" lunar_controller_a.scad; done
+for p in top_l top_r bottom_l bottom_r joiner knob_base knob_shell thumb_bar thumb_bar_x2 palm; do openscad --export-format binstl -D "part=\"$p\"" -o "stl_a/$p.stl" lunar_controller_a.scad; done
 ```
 
 **部品が届いたら合わせる寸法**（ファイルの先頭にまとめてある）：
 
 - アケボタン：`button_hole`（取り付け穴）、`button_panel`（ボタンのまわりの板の厚さ。OBSF-30 は 2〜3.9mm）、`button_below`（板の下に出る深さ。足りなければ `H` を高くする）
+- 親指のバーの軸受け：`stem_cross_l` / `stem_cross_w`（MX の軸が刺さらなければ大きく、ゆるければ小さく）
 - スライドボリューム：`fader_hole_spacing`、`fader_lever_w` / `fader_lever_t`、`fader_lever_h`
 - マイクロスイッチ：`msw`（長さ・幅・高さ）
 - 親指のバーの高さは、試しに 1 本刷ってスイッチに差し、押し切ったときにバーの裏がスイッチに当たらないか見る
