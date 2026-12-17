@@ -31,6 +31,10 @@ top_t = 4;               // 天板の厚さ
 plate_t = 1.5;           // MX スイッチのツメが掛かる部分の厚さ
 wall = 2.4;
 floor_t = 2.4;
+lip_h = 10;              // 天板のまわりの壁（下に垂らす高さ）。反りにくく、たわみにくくする
+rib_h = 5;               // 天板の裏の格子のリブの高さ
+rib_t = 1.6;
+rib_pitch = 28;
 limb_r = 900;            // 奥の縁の弧（月の輪郭）の半径
 
 /* [ボタン] */
@@ -152,10 +156,33 @@ module button_hole() {
     translate([0, 0, -1]) cylinder(d = button_hole + 10, h = top_t - button_panel + 1, $fn = 96); // ツメが掛かるよう下から薄くする
 }
 
+// 天板の裏でリブを避ける場所（ボタン、MX スイッチ、スライドボリューム）
+module rib_keepout_2d() {
+    for (sx = [-1, 1]) {
+        for (i = [-1 : 1]) at_key(sx, i) circle(d = button_hole + 14, $fn = 64);
+        for (s = [-1, 1]) at_bar_switch(sx, s) square(22, center = true);
+    }
+    translate([0, rail_y]) square([fader_len + 24, fader_body_w + 14], center = true);
+}
+module ribs_2d() difference() {
+    intersection() {
+        offset(r = -wall / 2) outline_2d();
+        union() {
+            for (x = [-W / 2 : rib_pitch : W / 2]) translate([x - rib_t / 2, -200]) square([rib_t, 400]);
+            for (y = [-200 : rib_pitch : 200]) translate([-W, y - rib_t / 2]) square([2 * W, rib_t]);
+        }
+    }
+    rib_keepout_2d();
+}
+
 module top_whole() {
     difference() {
         union() {
             linear_extrude(height = top_t) outline_2d();
+            // まわりの壁
+            translate([0, 0, -lip_h]) linear_extrude(height = lip_h + 0.01) difference() { outline_2d(); offset(r = -wall) outline_2d(); }
+            // 裏の格子のリブ
+            translate([0, 0, -rib_h]) linear_extrude(height = rib_h + 0.01) ribs_2d();
             for (p = screw_pts) translate([p[0], p[1], -boss_len]) cylinder(d = insert_d + 3.6, h = boss_len + 0.01);
             for (y = joiner_top_y, sx = [-1, 1]) translate([sx * joiner_dx, y, -boss_len]) cylinder(d = insert_d + 3.6, h = boss_len + 0.01);
             for (sx = [-1, 1]) translate([sx * fader_hole_spacing / 2, rail_y, -spacer_h]) cylinder(d = 8, h = spacer_h + 0.01);
@@ -188,7 +215,7 @@ module bottom_whole() {
     difference() {
         union() {
             difference() {
-                linear_extrude(height = inner_h) outline_2d();
+                linear_extrude(height = inner_h - lip_h) outline_2d();
                 translate([0, 0, floor_t]) linear_extrude(height = inner_h) offset(r = -wall) outline_2d();
             }
             for (p = screw_pts) translate([p[0], p[1], 0]) cylinder(d = 8, h = post_h);
