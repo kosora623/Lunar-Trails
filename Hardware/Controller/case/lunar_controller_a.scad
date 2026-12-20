@@ -17,6 +17,7 @@
 //   "knob_base"               つまみの下半分（スライドボリュームのレバーに差す。中にマイクロスイッチ）
 //   "knob_shell"              つまみの上半分（押すとクリック。後ろを軸にして前が沈む）
 //   "thumb_bar"               親指のバー（2 本刷る。左右共通）
+//   "top_one" / "bottom_one"  外注の大きいプリンター向けに、天板・底の箱を分けずに 1 個で（つなぎの板は要らない）
 //   "thumb_bar_x2"            親指のバー 2 本を並べて一度に刷る
 //   "palm"                    手のひらの台（2 個刷る。色を変えて刷り、天板に貼る）
 //   "assembly"                組み上がりの確認用（印刷しない）
@@ -369,7 +370,9 @@ module assembly() {
     }
 }
 
-if (part == "top_l") translate([0, 0, top_t]) rotate([180, 0, 0]) top_half(-1);
+if (part == "top_one") translate([0, 0, top_t]) rotate([180, 0, 0]) top_whole(); // 外注（大きいプリンター）向け：天板を 1 枚で
+else if (part == "bottom_one") bottom_whole(); // 同：底の箱を 1 個で
+else if (part == "top_l") translate([0, 0, top_t]) rotate([180, 0, 0]) top_half(-1);
 else if (part == "top_r") translate([0, 0, top_t]) rotate([180, 0, 0]) top_half(1);
 else if (part == "bottom_l") bottom_half(-1);
 else if (part == "bottom_r") bottom_half(1);
