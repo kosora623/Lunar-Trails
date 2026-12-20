@@ -219,7 +219,7 @@ module bottom_whole() {
                 linear_extrude(height = inner_h - lip_h) outline_2d();
                 translate([0, 0, floor_t]) linear_extrude(height = inner_h) offset(r = -wall) outline_2d();
             }
-            for (p = screw_pts) translate([p[0], p[1], 0]) cylinder(d = 8, h = post_h);
+            for (p = screw_pts) translate([p[0], p[1], 0]) cylinder(d = 10, h = post_h); // 頭の穴 6.4mm のまわりに 1.8mm 残す
             for (y = joiner_bot_y, sx = [-1, 1]) translate([sx * joiner_dx, y, 0]) cylinder(d = insert_d + 3.6, h = floor_t + 6);
             for (dx = [-23.5, 23.5], dy = [-5.7, 5.7]) translate([pico_c[0] + dx, pico_c[1] + dy, 0]) cylinder(d = 5, h = floor_t + standoff_h);
         }
