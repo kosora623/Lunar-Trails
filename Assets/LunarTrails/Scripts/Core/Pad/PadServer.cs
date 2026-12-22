@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -93,8 +94,41 @@ namespace LunarTrails.Core.Pad
             }
         }
 
-        /// <summary>同じ Wi-Fi の相手から見える、この PC のアドレス。わからなければ null。</summary>
-        public static string LocalAddress()
+        /// <summary>
+        /// iPad から見えるかもしれない、この PC の IPv4 アドレス。ふだんの通信に使っているものが先頭。
+        /// </summary>
+        /// <remarks>PC のモバイルホットスポットに iPad をつなぐと、ふだんの Wi-Fi とは別のアドレスになるので、全部返す。</remarks>
+        public static List<string> LocalAddresses()
+        {
+            var result = new List<string>();
+            string main = MainAddress();
+            if (main != null) result.Add(main);
+            try
+            {
+                foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (network.OperationalStatus != OperationalStatus.Up || IsVirtualMachine(network.Description)) continue;
+                    foreach (var unicast in network.GetIPProperties().UnicastAddresses)
+                    {
+                        if (unicast.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(unicast.Address)) continue;
+                        string address = unicast.Address.ToString();
+                        bool isUnassigned = address.StartsWith("169.254.", StringComparison.Ordinal);
+                        if (!isUnassigned && !result.Contains(address)) result.Add(address);
+                    }
+                }
+            }
+            catch (NetworkInformationException)
+            {
+                // 一覧を取れない環境では、先頭の 1 つだけを使う
+            }
+            return result;
+        }
+
+        // 仮想マシン用のアダプター。iPad からは見えない
+        private static bool IsVirtualMachine(string description)
+            => description.Contains("Hyper-V") || description.Contains("VirtualBox") || description.Contains("VMware");
+
+        private static string MainAddress()
         {
             try
             {

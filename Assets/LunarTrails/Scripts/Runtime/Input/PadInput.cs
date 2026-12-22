@@ -24,6 +24,8 @@ namespace LunarTrails.Runtime.Input
     {
         private const string EnabledPref = "LunarTrails.PadEnabled";
         private const string PageResource = "Pad/controller";
+        private const string WindowsHotspotAddress = "192.168.137.1"; // Windows のモバイルホットスポットの標準の値
+        private const float UrlRefreshSeconds = 3f;
 
         private static readonly double SecondsPerTick = 1.0 / Stopwatch.Frequency;
 
@@ -31,7 +33,8 @@ namespace LunarTrails.Runtime.Input
         private readonly List<PadEvent> _none = new List<PadEvent>();
         private PrototypePlayer _player;
         private PadServer _server;
-        private string _url;
+        private List<string> _urls = new List<string>();
+        private float _nextUrlRefresh;
         private string _error;
         private GUIStyle _style;
 
@@ -77,6 +80,9 @@ namespace LunarTrails.Runtime.Input
 
         private void Update()
         {
+            // 待ち受け中にホットスポットを入れたり Wi-Fi を変えたりしても、今の URL を出す
+            if (_server != null && !_player.IsPlaying && !IsConnected && Time.unscaledTime >= _nextUrlRefresh) RefreshUrls();
+
             var keyboard = Keyboard.current;
             if (keyboard == null || _player.IsPlaying || !keyboard.f9Key.wasPressedThisFrame) return;
 
@@ -111,8 +117,15 @@ namespace LunarTrails.Runtime.Input
                 return;
             }
             _server = server;
-            _url = $"http://{PadServer.LocalAddress() ?? "この PC の IP アドレス"}:{server.Port}/";
-            Debug.Log($"iPad コントローラー: {_url}");
+            RefreshUrls();
+            Debug.Log($"iPad コントローラー: {string.Join(" ", _urls)}");
+        }
+
+        private void RefreshUrls()
+        {
+            _nextUrlRefresh = Time.unscaledTime + UrlRefreshSeconds;
+            _urls = PadServer.LocalAddresses().ConvertAll(address =>
+                $"http://{address}:{_server.Port}/" + (address == WindowsHotspotAddress ? "（この PC のホットスポットにつないだとき）" : ""));
         }
 
         private void StopServer()
@@ -129,9 +142,17 @@ namespace LunarTrails.Runtime.Input
             GuiFont.Apply();
             if (_style == null) _style = new GUIStyle(GUI.skin.label) { fontSize = 20 };
 
-            string text = _error
-                ?? (IsConnected ? "iPad: つながっています（F9: オフ）" : $"iPad の Safari で {_url} を開く（F9: オフ）");
-            GUI.Label(new Rect(40, Screen.height - 50, Screen.width - 80, 40), text, _style);
+            string text = _error ?? (IsConnected ? "iPad: つながっています（F9: オフ）" : WaitingText());
+            float width = Screen.width - 80;
+            float height = _style.CalcHeight(new GUIContent(text), width);
+            GUI.Label(new Rect(40, Screen.height - 20 - height, width, height), text, _style);
+        }
+
+        private string WaitingText()
+        {
+            if (_urls.Count == 0) return "iPad: この PC がネットワークにつながっていません（F9: オフ）";
+            string guide = _urls.Count == 1 ? "iPad の Safari で開く（F9: オフ）" : "iPad の Safari で、どれか開けるものを開く（F9: オフ）";
+            return guide + "\n" + string.Join("\n", _urls);
         }
 #endif
     }
