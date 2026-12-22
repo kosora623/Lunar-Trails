@@ -18,7 +18,15 @@
   Windows の「モバイル ホットスポット」をオンにして iPad をそこにつなぎ、`http://192.168.137.1:8765/` を開く。
   URL が複数出ているときは、どれか開けるものを使う。
 - PC のブラウザで `http://localhost:8765/` が開くのに iPad で開かないなら、ネットワークかファイアウォールで止まっている。
-  Unity（またはゲーム）の通信を、つないでいるネットワークの種類（プライベート・パブリック）で許可する。
+  Windows では、Unity をブロックするルールが残っていると、許可のルールがあってもブロックが優先される。
+  管理者の PowerShell で次の 2 つを実行すると、ブロックを無効にし、8765 番だけを同じネットワークの端末に許可できる。
+
+  ```powershell
+  Get-NetFirewallRule -DisplayName 'Unity 6000.0.62f1 Editor' | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Disable-NetFirewallRule
+  New-NetFirewallRule -DisplayName LunarTrailsiPad -Direction Inbound -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet -Action Allow
+  ```
+
+  ウイルス対策ソフトのファイアウォールが別に止めていることもある。
 
 F9 をもう一度押すと待ち受けをやめる。オン・オフは次に起動したときも残る（最初はオフ）。
 つながっている間、マウスレーンのカーソルはマウスではなく iPad のスライダーで動く。
