@@ -52,3 +52,5 @@ crashlytics-build.properties
 Thumbs.db
 desktop.ini
 *.slnx
+
+__pycache__/
