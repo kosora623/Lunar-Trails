@@ -43,6 +43,9 @@
   <label><input type="radio" name="layout" value="a"> 斜め（案 A′）</label><br>
   <label><input type="radio" name="layout" value="row"> 横一列</label><br>
   <label><input type="radio" name="layout" value="tight"> 横一列（6 個を詰める）</label>
+  <div><b>ボタンの形</b></div>
+  <label><input type="radio" name="shape" value="square"> 四角（34mm）</label>　
+  <label><input type="radio" name="shape" value="round"> 丸（30mm、案 A′）</label>
   <div><b>親指のバーの位置</b>：案 A′ より <span id="thumbText"></span> mm 下</div>
   <input id="thumb" type="range" min="0" max="30" step="1">
   <div><b>大きさ</b>：<span id="scaleText"></span></div>
@@ -61,12 +64,12 @@
 // 寸法は専用コントローラーの案 A′（lunar_controller_a.scad）と同じ。単位は mm。
 // 叩き比べ用の配置。groupX = 片手 3 個の中心、tilt = 傾き、midUp = 真ん中のボタンを奥へずらす量
 const LAYOUTS = {
-  a:     { groupX: 78, tilt: 12, midUp: 5, thumbOff: [-30, -46], thumbRot: 6, width: 261.4 },   // 案 A′
-  row:   { groupX: 78, tilt: 0, midUp: 0, thumbOff: [-30, -46], thumbRot: 0, width: 263 },      // 横一列（左右の手の間は案 A′ と同じ）
-  tight: { groupX: 55.5, tilt: 0, midUp: 0, thumbOff: [-20, -46], thumbRot: 0, width: 218 },    // 横一列（6 個を等間隔に詰める）
+  a:     { groupX: 78, tilt: 12, midUp: 5, thumbOff: [-30, -46], thumbRot: 6 },   // 案 A′
+  row:   { groupX: 78, tilt: 0, midUp: 0, thumbOff: [-30, -46], thumbRot: 0 },      // 横一列（左右の手の間は案 A′ と同じ）
+  tight: { groupX: 55.5, tilt: 0, midUp: 0, thumbOff: [-20, -46], thumbRot: 0 },    // 横一列（6 個を等間隔に詰める）
 };
 const L = {
-  keyPitch: 37, keyHole: 30, bezel: 33, thumbR: 120, thumbSpan: 8, thumbW: 15,
+  keyPitch: 37, keyHole: 30, bezel: 33, square: 34, corner: 4, thumbR: 120, thumbSpan: 8, thumbW: 15,
   railY: 50, railLen: 150, railW: 28, travel: 100, knobW: 32, knobL: 40,
 };
 const KEYS = { "-1": ["F", "D", "S"], "1": ["J", "K", "L"] };   // i = -1（内側）, 0, 1（外側）
@@ -89,11 +92,11 @@ function el(tag, attrs, parent = pad) {
   return e;
 }
 
-// 表示範囲（layout_check.py と同じ計算で操作部は 261.4 × 113.2mm。上下に文字の分を足す）
-const VB = { x: -132, y: -73, w: 264, h: 138 };
+// 表示範囲。左右はいちばん広い並び、上下は文字の分まで入れる
+const VB = { x: -136, y: -73, w: 272, h: 138 };
 
 // 前に選んだ大きさ・配置など（この iPad に残る）
-const settings = Object.assign({ scale: null, knobClick: false, invert: false, layout: "a", thumbDown: 10 },
+const settings = Object.assign({ scale: null, knobClick: false, invert: false, layout: "a", thumbDown: 10, shape: "square" },
   JSON.parse(localStorage.getItem("ltpad") || "{}"));
 if (!LAYOUTS[settings.layout]) settings.layout = "a";
 function save() { localStorage.setItem("ltpad", JSON.stringify(settings)); }
@@ -108,15 +111,27 @@ function build() {
   VB.h = 138 + settings.thumbDown;
   pad.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
   controls.length = 0;
+  L.width = 0;   // ボタンの左端から右端まで。大きさを決めるのに使う
 
   // ボタン
   for (const sx of [-1, 1]) {
     for (const i of [-1, 0, 1]) {
       const [cx, cy] = S(atGroup(sx, [sx * i * L.keyPitch, i === 0 ? L.midUp : 0]));
       const g = el("g", { class: "key" });
-      el("circle", { cx, cy, r: L.bezel / 2 }, g);
-      el("circle", { cx, cy, r: L.keyHole / 2 - 1.5, class: "cap" }, g);
-      el("text", { x: cx, y: cy + L.bezel / 2 + 5, class: "label" }).textContent = KEYS[sx][i + 1];
+      let half = L.bezel / 2;
+      if (settings.shape === "square") {
+        const turn = sx * L.tilt;   // 片手 3 個の傾きに合わせて回す
+        const box = (size, extra) => el("rect", { x: cx - size / 2, y: cy - size / 2, width: size, height: size,
+          rx: L.corner, transform: `rotate(${turn} ${cx} ${cy})`, ...extra }, g);
+        box(L.square, {});
+        box(L.square - 5, { class: "cap" });
+        half = L.square / 2 * (Math.cos(rad(L.tilt)) + Math.sin(rad(L.tilt)));   // 回した四角の半分の幅
+      } else {
+        el("circle", { cx, cy, r: L.bezel / 2 }, g);
+        el("circle", { cx, cy, r: L.keyHole / 2 - 1.5, class: "cap" }, g);
+      }
+      L.width = Math.max(L.width, 2 * (Math.abs(cx) + half + 0.6));   // 0.6 は枠線の半分
+      el("text", { x: cx, y: cy + half + 5, class: "label" }).textContent = KEYS[sx][i + 1];
       controls.push({ el: g, kind: "k", index: LANES.indexOf(KEYS[sx][i + 1]) });
     }
     // 親指のバー（弓なり）
@@ -161,9 +176,9 @@ addEventListener("resize", applyScale);
 document.getElementById("scale").oninput = e => { settings.scale = +e.target.value; applyScale(); save(); };
 document.getElementById("gear").onclick = () => document.getElementById("panel").classList.toggle("show");
 document.getElementById("showCard").onchange = e => document.getElementById("card").classList.toggle("show", e.target.checked);
-for (const radio of document.querySelectorAll("input[name=layout]")) {
-  radio.checked = radio.value === settings.layout;
-  radio.onchange = () => { settings.layout = radio.value; save(); build(); applyScale(); };
+for (const radio of document.querySelectorAll("input[type=radio]")) {   // name は settings の項目名（layout / shape）
+  radio.checked = radio.value === settings[radio.name];
+  radio.onchange = () => { settings[radio.name] = radio.value; save(); build(); applyScale(); };
 }
 const thumb = document.getElementById("thumb"), thumbText = document.getElementById("thumbText");
 thumb.value = thumbText.textContent = settings.thumbDown;
