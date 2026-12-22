@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Lunar Trails コントローラー</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07080c; color: #cfd3dc; overflow: hidden;
+    font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; touch-action: none; }
+  #pad { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); touch-action: none; }
+  .key { fill: #1b1d24; stroke: #3a3e4a; stroke-width: 1.2; }
+  .key .cap { fill: #eae6dc; }
+  .on .cap { fill: #ffd76a; }
+  .bar { fill: none; stroke: #eae6dc; }
+  .bar.on { stroke: #ffd76a; }
+  .rail { fill: #111319; stroke: #2a2d36; stroke-width: 0.8; }
+  .knob { fill: #f1eee7; stroke: #9a968c; stroke-width: 0.6; }
+  .knob.on { fill: #ffd76a; }
+  .label { fill: #6d7280; font-size: 4px; text-anchor: middle; pointer-events: none; }
+  #status { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 8px); font-size: 13px; color: #6d7280; }
+  #status.ok { color: #7fd18b; }
+  #gear { position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 4px); font-size: 22px; color: #6d7280;
+    background: none; border: 0; padding: 6px 10px; }
+  #panel { display: none; position: absolute; right: 12px; top: 48px; background: #14161d; border: 1px solid #2a2d36;
+    border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.9; width: 330px; touch-action: auto; }
+  #panel.show { display: block; }
+  #panel input[type=range] { width: 100%; }
+  #card { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    border: 2px dashed #ffd76a; border-radius: 3mm; pointer-events: none; }
+  #card.show { display: block; }
+  #card span { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: #ffd76a; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="status">PC に接続中…</div>
+<button id="gear" aria-label="設定">⚙︎</button>
+<div id="panel">
+  <div><b>大きさ</b>：<span id="scaleText"></span></div>
+  <input id="scale" type="range" min="0.60" max="1.10" step="0.005">
+  <div style="font-size:12px;color:#8a8f9c">クレジットカード（85.6×54mm）を黄色い枠に重ねて、ぴったりになるよう合わせる。100% が原寸（iPad Pro の場合）。最初は、画面に収まる中でいちばん原寸に近い大きさになっている。</div>
+  <label><input id="showCard" type="checkbox"> カードの枠を出す</label><br>
+  <label><input id="knobClick" type="checkbox"> つまみを触っている間はクリック（マウスの左ボタン）</label><br>
+  <label><input id="invert" type="checkbox"> スライダーの左右を逆にする</label><br>
+  <div style="font-size:12px;color:#8a8f9c">ホーム画面に追加して開くと、アドレスバーが消えて全画面になる。</div>
+</div>
+<div id="card"><span>カードをここに重ねる</span></div>
+<svg id="pad" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<script>
+// ゲーム（PadServer）が iPad に配る操作画面。通信の決まりは Scripts/Core/Pad/PadProtocol.cs。
+// 寸法は専用コントローラーの案 A′（lunar_controller_a.scad）と同じ。単位は mm。
+const L = {
+  groupX: 78, tilt: 12, keyPitch: 37, midUp: 5, keyHole: 30, bezel: 33,
+  thumbOff: [-30, -46], thumbRot: 6, thumbR: 120, thumbSpan: 8, thumbW: 15,
+  railY: 50, railLen: 150, railW: 28, travel: 100, knobW: 32, knobL: 40,
+};
+const KEYS = { "-1": ["F", "D", "S"], "1": ["J", "K", "L"] };   // i = -1（内側）, 0, 1（外側）
+const LANES = ["S", "D", "F", "J", "K", "L"];
+// iPad Pro は 264ppi。CSS の 1px は 1/132 インチ。
+const PX_PER_MM_IPADPRO = 132 / 25.4;
+
+const svgNS = "http://www.w3.org/2000/svg";
+const pad = document.getElementById("pad");
+const rad = d => d * Math.PI / 180;
+const rot = ([x, y], d) => [x * Math.cos(rad(d)) - y * Math.sin(rad(d)), x * Math.sin(rad(d)) + y * Math.cos(rad(d))];
+const atGroup = (sx, p) => { const q = rot(p, -sx * L.tilt); return [sx * L.groupX + q[0], q[1]]; };
+// SCAD は y が奥向き、SVG は下向きなので反転する
+const S = ([x, y]) => [x, -y];
+
+function el(tag, attrs, parent = pad) {
+  const e = document.createElementNS(svgNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+}
+
+// 表示範囲（layout_check.py と同じ計算で操作部は 261.4 × 113.2mm。上下に文字の分を足す）
+const VB = { x: -132, y: -73, w: 264, h: 131 };
+pad.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+
+const controls = [];   // { el, kind: "k"（ボタン）/ "c"（クリック）/ "rail", index }
+
+// ボタン
+for (const sx of [-1, 1]) {
+  for (const i of [-1, 0, 1]) {
+    const [cx, cy] = S(atGroup(sx, [sx * i * L.keyPitch, i === 0 ? L.midUp : 0]));
+    const g = el("g", { class: "key" });
+    el("circle", { cx, cy, r: L.bezel / 2 }, g);
+    el("circle", { cx, cy, r: L.keyHole / 2 - 1.5, class: "cap" }, g);
+    el("text", { x: cx, y: cy + L.bezel / 2 + 5, class: "label" }).textContent = KEYS[sx][i + 1];
+    controls.push({ el: g, kind: "k", index: LANES.indexOf(KEYS[sx][i + 1]) });
+  }
+  // 親指のバー（弓なり）
+  const pts = [];
+  for (let b = -L.thumbSpan; b <= L.thumbSpan; b += 1) {
+    let p = [-L.thumbR * Math.sin(rad(b)), -L.thumbR * (1 - Math.cos(rad(b)))];
+    p = rot(p, sx * L.thumbRot);
+    pts.push(S(atGroup(sx, [sx * L.thumbOff[0] + p[0], L.thumbOff[1] + p[1]])));
+  }
+  const bar = el("polyline", { points: pts.map(p => p.join(",")).join(" "), class: "bar",
+    "stroke-width": L.thumbW, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  const mid = pts[(pts.length - 1) / 2];
+  el("text", { x: mid[0], y: mid[1] + L.thumbW / 2 + 6, class: "label" }).textContent = "クリック";
+  controls.push({ el: bar, kind: "c", index: sx < 0 ? 0 : 1 });
+}
+
+// スライダー
+const [rx, ry] = S([0, L.railY]);
+const rail = el("rect", { x: rx - L.railLen / 2, y: ry - L.railW / 2, width: L.railLen, height: L.railW, rx: L.railW / 2, class: "rail" });
+const knob = el("ellipse", { cx: rx, cy: ry, rx: L.knobW / 2, ry: L.knobL / 2 * 0.62, class: "knob" });
+el("text", { x: rx, y: ry - L.railW / 2 - 3, class: "label" }).textContent = "マウスレーン";
+controls.push({ el: rail, kind: "rail" }, { el: knob, kind: "rail" });
+
+// ---- 大きさ ----
+const settings = Object.assign({ scale: null, knobClick: false, invert: false },
+  JSON.parse(localStorage.getItem("ltpad") || "{}"));
+function save() { localStorage.setItem("ltpad", JSON.stringify(settings)); }
+// 自分で合わせるまでは、原寸か、入りきらない画面（11 インチなど）では幅いっぱい
+const CONTROLS_W = 261.4;
+function currentScale() { return settings.scale || Math.min(1, innerWidth / (CONTROLS_W * PX_PER_MM_IPADPRO)); }
+function applyScale() {
+  const scale = currentScale(), pxmm = PX_PER_MM_IPADPRO * scale;
+  pad.style.width = VB.w * pxmm + "px";
+  pad.style.height = VB.h * pxmm + "px";
+  const card = document.getElementById("card");
+  card.style.width = 85.6 * pxmm + "px"; card.style.height = 54 * pxmm + "px";
+  document.getElementById("scaleText").textContent = Math.round(scale * 1000) / 10 + "%";
+  document.getElementById("scale").value = scale;
+}
+applyScale();
+addEventListener("resize", applyScale);
+document.getElementById("scale").oninput = e => { settings.scale = +e.target.value; applyScale(); save(); };
+document.getElementById("gear").onclick = () => document.getElementById("panel").classList.toggle("show");
+document.getElementById("showCard").onchange = e => document.getElementById("card").classList.toggle("show", e.target.checked);
+for (const id of ["knobClick", "invert"]) {
+  const c = document.getElementById(id);
+  c.checked = settings[id];
+  c.onchange = () => { settings[id] = c.checked; save(); };
+}
+
+// ---- PC との接続と時計合わせ ----
+// 0.5 秒ごとに PC の時刻を聞き、往復がいちばん短かったときの差を使う（混んでいるときの値は当てにならない）。
+let ws = null, clock = [];
+const statusEl = document.getElementById("status");
+function best() { return clock.reduce((a, b) => (b.rtt < a.rtt ? b : a)); }
+function connect() {
+  const socket = new WebSocket(`ws://${location.host}/ws`);
+  let timer = 0, replaced = false;
+  const ping = () => { if (socket.readyState === 1) socket.send("p " + performance.now().toFixed(3)); };
+  socket.onopen = () => {
+    ws = socket; clock = [];
+    held.clear();
+    showHeld();
+    for (let i = 0; i < 5; i++) setTimeout(ping, i * 40);
+    timer = setInterval(ping, 500);
+    statusEl.textContent = "PC に接続しました"; statusEl.className = "ok";
+  };
+  socket.onmessage = e => {
+    if (e.data === "bye") { replaced = true; return; }
+    const received = performance.now();
+    const [, sent, pc] = e.data.split(" ").map(Number);
+    const rtt = received - sent;
+    clock.push({ rtt, offset: pc - (sent + rtt / 2) / 1000 });
+    if (clock.length > 20) clock.shift();
+    statusEl.textContent = `PC に接続しました（往復 ${Math.round(best().rtt)} ミリ秒）`;
+  };
+  socket.onclose = () => {
+    clearInterval(timer);
+    if (ws === socket) ws = null;
+    if (replaced) { statusEl.textContent = "別の画面がつながりました。こちらを使うときは読み込み直してください"; statusEl.className = ""; return; }
+    statusEl.textContent = "PC との接続が切れました。再接続中…"; statusEl.className = "";
+    setTimeout(connect, 1000);
+  };
+}
+// 触れた時刻（イベントの時刻）を PC の時計の秒に直す。まだ合わせていなければ -1
+function pcTime(e) {
+  if (!clock.length) return "-1";
+  const now = performance.now();
+  const at = Math.abs(now - e.timeStamp) < 1000 ? e.timeStamp : now;
+  return (at / 1000 + best().offset).toFixed(6);
+}
+function send(kind, value, down, e) { if (ws && ws.readyState === 1) ws.send(`${kind} ${value} ${down ? 1 : 0} ${pcTime(e)}`); }
+
+// ---- タッチ ----
+// 押しているかは「そのボタンの上にある指の数」で数え、指が滑って隣のボタンに移っても追う。
+const held = new Map();   // "k0" など -> 指の数
+function showHeld() {
+  for (const c of controls) if (c.kind !== "rail") c.el.classList.toggle("on", (held.get(c.kind + c.index) || 0) > 0);
+}
+function press(c, down, e) {
+  const id = c.kind + c.index;
+  const before = held.get(id) || 0;
+  const after = Math.max(0, before + (down ? 1 : -1));
+  held.set(id, after);
+  if ((before > 0) !== (after > 0)) send(c.kind, c.index, after > 0, e);
+  showHeld();
+}
+function controlAt(x, y) {
+  let e = document.elementFromPoint(x, y);
+  while (e && e !== pad) {
+    const c = controls.find(c => c.el === e);
+    if (c) return c;
+    e = e.parentNode;
+  }
+  return null;
+}
+const KNOB_CLICK = { el: knob, kind: "c", index: 2 };
+let railPointer = null, knobClickDown = false;
+function setSlider(e, start) {
+  const box = rail.getBoundingClientRect();
+  const mm = (e.clientX - (box.left + box.width / 2)) * L.railLen / box.width;   // レールの中心からの mm
+  const half = L.travel / 2;
+  knob.setAttribute("cx", rx + Math.max(-half, Math.min(half, mm)));
+  // 端より外もそのまま送る（端で払ったときの速さを PC で測れるように）
+  send("x", (mm / half * (settings.invert ? -1 : 1)).toFixed(4), start, e);
+}
+const pointers = new Map();   // pointerId -> 今のっている control
+const isButton = c => c && c.kind !== "rail";
+pad.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  const c = controlAt(e.clientX, e.clientY);
+  if (c && c.kind === "rail") {
+    if (railPointer !== null) return;
+    railPointer = e.pointerId;
+    knob.classList.add("on");
+    setSlider(e, true);
+    if (settings.knobClick) { press(KNOB_CLICK, true, e); knobClickDown = true; }
+    return;
+  }
+  pointers.set(e.pointerId, c);
+  if (isButton(c)) press(c, true, e);
+});
+pad.addEventListener("pointermove", e => {
+  if (e.pointerId === railPointer) {
+    const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const one of all.length ? all : [e]) setSlider(one, false);
+    return;
+  }
+  if (!pointers.has(e.pointerId)) return;
+  const before = pointers.get(e.pointerId);
+  const now = controlAt(e.clientX, e.clientY);
+  if (before === now) return;
+  if (isButton(before)) press(before, false, e);
+  if (isButton(now)) press(now, true, e);
+  pointers.set(e.pointerId, isButton(now) ? now : null);
+});
+function up(e) {
+  if (e.pointerId === railPointer) {
+    railPointer = null;
+    if (knobClickDown) { press(KNOB_CLICK, false, e); knobClickDown = false; }
+    knob.classList.remove("on");
+    return;
+  }
+  const c = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (isButton(c)) press(c, false, e);
+}
+pad.addEventListener("pointerup", up);
+pad.addEventListener("pointercancel", up);
+document.addEventListener("gesturestart", e => e.preventDefault());
+connect();
+</script>
+</body>
+</html>

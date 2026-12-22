@@ -21,7 +21,7 @@ Library が空なら、`PrototypePlayer` の Songs を代わりに使う。
 | 画面 | 操作 |
 | --- | --- |
 | タイトル | Enter：はじめる　Tab：設定　Esc：終わる |
-| 選曲 | ↑↓：曲　←→：難易度　Enter：開始　A：オートプレイ　Tab：設定　Esc：タイトルへ |
+| 選曲 | ↑↓：曲　←→：難易度　Enter：開始　A：オートプレイ　Tab：設定　F9：iPad の待ち受け（[ipad-controller.md](ipad-controller.md)）　Esc：タイトルへ |
 | 設定 | ↑↓：項目　←→：値（Shift で大きく）　Enter：キーの割り当て　Esc / Tab：戻る |
 | プレイ | S D F J K L とマウス。Esc：やめて選曲へ　R：やり直し　↑↓：オフセット |
 | リザルト | Enter / Esc：選曲へ　R：もう一度 |

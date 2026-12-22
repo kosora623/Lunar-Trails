@@ -138,7 +138,7 @@ namespace LunarTrails.Runtime.Gameplay
             {
                 "<size=32>選曲</size>",
                 "",
-                "↑↓: 曲　←→: 難易度　Enter: 開始　A: オートプレイ　Tab: 設定",
+                "↑↓: 曲　←→: 難易度　Enter: 開始　A: オートプレイ　Tab: 設定　F9: iPad",
                 $"オートプレイ: {(_player.AutoPlayEnabled ? "ON" : "OFF")}",
                 "",
             };

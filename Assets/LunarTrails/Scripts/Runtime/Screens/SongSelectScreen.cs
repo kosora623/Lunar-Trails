@@ -101,7 +101,7 @@ namespace LunarTrails.Runtime.Screens
             {
                 "<size=32>選曲</size>",
                 "",
-                "↑↓: 曲　←→: 難易度　Enter: 開始　A: オートプレイ　Tab: 設定　Esc: タイトルへ",
+                "↑↓: 曲　←→: 難易度　Enter: 開始　A: オートプレイ　Tab: 設定　F9: iPad　Esc: タイトルへ",
                 $"オートプレイ: {(Director.AutoPlay ? "ON（記録しません）" : "OFF")}",
                 "",
             };

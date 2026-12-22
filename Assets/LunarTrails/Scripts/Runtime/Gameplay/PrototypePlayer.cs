@@ -125,6 +125,7 @@ namespace LunarTrails.Runtime.Gameplay
         private AudioSourceSongClock _clock;
         private KeyLaneInputReader _input;
         private MouseLaneInputReader _mouse;
+        private PadInput _pad;
         private HitSoundPlayer _hitSound;
         private PlayfieldView _view;
         private PrototypeHud _hud;
@@ -200,6 +201,8 @@ namespace LunarTrails.Runtime.Gameplay
             // RequireComponent は、すでにシーンに置いてある PrototypePlayer には後から部品を足さないので、ここで補う
             _mouse = GetComponent<MouseLaneInputReader>();
             if (_mouse == null) _mouse = gameObject.AddComponent<MouseLaneInputReader>();
+            _pad = GetComponent<PadInput>();
+            if (_pad == null) _pad = gameObject.AddComponent<PadInput>();
             _hitSound = GetComponent<HitSoundPlayer>();
             _view = GetComponent<PlayfieldView>();
             _hud = GetComponent<PrototypeHud>();
@@ -296,6 +299,7 @@ namespace LunarTrails.Runtime.Gameplay
 
         private void Update()
         {
+            _pad.Poll(); // メニューにいる間の操作をためないよう、プレイ中でなくても読む
             if (!IsPlaying) return;
             HandleDebugKeys();
             if (!IsPlaying) return; // Esc でメニューに戻った
@@ -329,9 +333,13 @@ namespace LunarTrails.Runtime.Gameplay
                     Apply(_judge.OnKeyDown(press.Lane, gameTime - (now - press.RealTime)), playSound: true);
                 foreach (var clickAt in _mouse.DrainClicks())
                     Apply(_mouseJudge.OnClick(gameTime - (now - clickAt)), playSound: true);
-                cursorX = _mouse.CursorX;
-                cursorSpeed = _mouse.Speed;
-                buttonHeld = _mouse.IsButtonHeld;
+                foreach (var press in _pad.Presses)
+                    Apply(_judge.OnKeyDown(press.Lane, gameTime - (now - press.RealTime)), playSound: true);
+                foreach (var clickAt in _pad.Clicks)
+                    Apply(_mouseJudge.OnClick(gameTime - (now - clickAt)), playSound: true);
+                cursorX = _pad.IsConnected ? _pad.CursorX : _mouse.CursorX;
+                cursorSpeed = _pad.IsConnected ? _pad.Speed : _mouse.Speed;
+                buttonHeld = _mouse.IsButtonHeld || _pad.IsClickHeld;
             }
 
             // トラック、フリック、トレイルの途中は、このフレームのカーソルの状態で判定する
@@ -341,7 +349,7 @@ namespace LunarTrails.Runtime.Gameplay
             foreach (var miss in _judge.CollectMisses(gameTime))
                 Apply(miss, playSound: false);
 
-            _view.Render(gameTime, note => _judgedNotes.Contains(note.Index), lane => !_autoPlay && _input.IsHeld(lane), cursorX);
+            _view.Render(gameTime, note => _judgedNotes.Contains(note.Index), lane => !_autoPlay && (_input.IsHeld(lane) || _pad.IsKeyHeld(lane)), cursorX);
             UpdateHud(cursorSpeed);
             _previousGameTime = gameTime;
 
