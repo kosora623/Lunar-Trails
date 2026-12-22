@@ -10,6 +10,7 @@ using LunarTrails.Core.Editing;
 using LunarTrails.Core.Timing;
 using LunarTrails.Runtime.Audio;
 using LunarTrails.Runtime.Gameplay;
+using LunarTrails.Runtime.Input;
 using LunarTrails.Runtime.View;
 using LunarTrails.Runtime.Web;
 using UnityEngine;
@@ -65,6 +66,7 @@ namespace LunarTrails.Runtime.ChartEditing
         private const int TrailDrawSteps = 8;
 
         private PrototypePlayer _player;
+        private PadInput _pad;
         private HitSoundPlayer _hitSound;
         private AudioSource _preview;
 
@@ -173,6 +175,8 @@ namespace LunarTrails.Runtime.ChartEditing
             // 試しプレイ用の PrototypePlayer は使うが、その選曲画面は使わない
             var menu = GetComponent<PrototypeMenu>();
             if (menu != null) menu.enabled = false;
+            _pad = GetComponent<PadInput>();
+            _pad.ShowsStatusOnScreen = false; // iPad の待ち受けの様子は左の欄に出す
 
             if (_openOnStart != null) OpenText(_openOnStart.text, _openOnStart.name);
             else SetDocument(new ChartDocument());
@@ -1087,6 +1091,7 @@ namespace LunarTrails.Runtime.ChartEditing
             if (GUILayout.Button("最初から")) TestPlay(fromStart: true);
             GUILayout.EndHorizontal();
             GUILayout.Label("P は今の位置（下の線）から、Shift+P は最初から", _smallLabel);
+            if (PadInput.IsSupported) DrawPadSection();
 
             if (!string.IsNullOrEmpty(_message))
             {
@@ -1103,6 +1108,14 @@ namespace LunarTrails.Runtime.ChartEditing
             GUILayout.EndVertical();
             GUILayout.EndScrollView();
             GUILayout.EndArea();
+        }
+
+        // 試しプレイを iPad のコントローラーで叩くための待ち受け（docs/ipad-controller.md）
+        private void DrawPadSection()
+        {
+            string status = _pad.StatusText; // ボタンを押した瞬間に欄の数が変わらないよう、先に読む
+            if (GUILayout.Button(_pad.IsOn ? "iPad の待ち受けをやめる（F9）" : "iPad で叩く（F9）")) _pad.Toggle();
+            if (status.Length > 0) GUILayout.Label(status, _smallLabel);
         }
 
         // 左の欄の中身の幅（欄の内側の余白と縦のスクロールバーの分を引く）

@@ -18,6 +18,7 @@ namespace LunarTrails.Runtime.Input
     ///
     /// 時刻の合わせ方：iPad は 0.5 秒ごとにこの PC と時計を合わせ、指が触れた時刻を PC の時計に直して送る。
     /// 判定はその時刻でするので、Wi-Fi で届くのが遅れた分は判定のずれにならない（音と光は届いてから出る）。
+    /// 譜面エディタでは、画面の下に出す代わりに、左の欄に同じボタンと URL を出す（ShowsStatusOnScreen を切る）。
     /// ブラウザ版（WebGL）は待ち受けができないので、何もしない。
     /// </remarks>
     public sealed class PadInput : MonoBehaviour
@@ -55,6 +56,12 @@ namespace LunarTrails.Runtime.Input
         /// <summary>このフレームまでにクリックされた時刻（同じ基準）。</summary>
         public List<double> Clicks { get; } = new List<double>();
 
+        /// <summary>待ち受けているか</summary>
+        public bool IsOn => _server != null;
+
+        /// <summary>待ち受けの様子を、このクラスが画面の下に出すか。</summary>
+        public bool ShowsStatusOnScreen { get; set; } = true;
+
         /// <summary>届いた操作を読む。PrototypePlayer が毎フレームの最初に呼ぶ。</summary>
         public void Poll()
         {
@@ -68,7 +75,25 @@ namespace LunarTrails.Runtime.Input
             foreach (var click in _state.Clicks) Clicks.Add(click + toUnityTime);
         }
 
-#if !UNITY_WEBGL || UNITY_EDITOR
+#if UNITY_WEBGL && !UNITY_EDITOR
+        public static bool IsSupported => false;
+        public string StatusText => "";
+        public void Toggle() { }
+#else
+        /// <summary>この環境で待ち受けができるか（ブラウザ版ではできない）</summary>
+        public static bool IsSupported => true;
+
+        /// <summary>今の様子の説明（URL など）。オフのときは空文字</summary>
+        public string StatusText
+        {
+            get
+            {
+                if (_error != null) return _error;
+                if (_server == null) return "";
+                return IsConnected ? "iPad: つながっています（F9: オフ）" : WaitingText();
+            }
+        }
+
         private void Awake() => _player = GetComponent<PrototypePlayer>();
 
         private void OnEnable()
@@ -85,7 +110,12 @@ namespace LunarTrails.Runtime.Input
 
             var keyboard = Keyboard.current;
             if (keyboard == null || _player.IsPlaying || !keyboard.f9Key.wasPressedThisFrame) return;
+            Toggle();
+        }
 
+        /// <summary>待ち受けのオン・オフを切り替える。次に起動したときも残る。</summary>
+        public void Toggle()
+        {
             bool turnOn = _server == null;
             if (turnOn) StartServer();
             else StopServer();
@@ -138,11 +168,12 @@ namespace LunarTrails.Runtime.Input
 
         private void OnGUI()
         {
-            if (_player.IsPlaying || (_server == null && _error == null)) return;
+            if (!ShowsStatusOnScreen || _player.IsPlaying) return;
+            string text = StatusText;
+            if (text.Length == 0) return;
             GuiFont.Apply();
             if (_style == null) _style = new GUIStyle(GUI.skin.label) { fontSize = 20 };
 
-            string text = _error ?? (IsConnected ? "iPad: つながっています（F9: オフ）" : WaitingText());
             float width = Screen.width - 80;
             float height = _style.CalcHeight(new GUIContent(text), width);
             GUI.Label(new Rect(40, Screen.height - 20 - height, width, height), text, _style);

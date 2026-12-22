@@ -329,14 +329,15 @@ namespace LunarTrails.Runtime.Gameplay
                 // 入力イベントの時刻を、ゲームの時刻に直す。
                 // 「今のゲームの時刻」から「押されてから今までの経過時間」を引く。
                 double now = Time.realtimeSinceStartupAsDouble;
+                double speed = Speed; // 遅くして遊ぶときは、曲もその分ゆっくり進む
                 foreach (var press in _input.DrainPresses())
-                    Apply(_judge.OnKeyDown(press.Lane, gameTime - (now - press.RealTime)), playSound: true);
+                    Apply(_judge.OnKeyDown(press.Lane, gameTime - (now - press.RealTime) * speed), playSound: true);
                 foreach (var clickAt in _mouse.DrainClicks())
-                    Apply(_mouseJudge.OnClick(gameTime - (now - clickAt)), playSound: true);
+                    Apply(_mouseJudge.OnClick(gameTime - (now - clickAt) * speed), playSound: true);
                 foreach (var press in _pad.Presses)
-                    Apply(_judge.OnKeyDown(press.Lane, gameTime - (now - press.RealTime)), playSound: true);
+                    Apply(_judge.OnKeyDown(press.Lane, gameTime - (now - press.RealTime) * speed), playSound: true);
                 foreach (var clickAt in _pad.Clicks)
-                    Apply(_mouseJudge.OnClick(gameTime - (now - clickAt)), playSound: true);
+                    Apply(_mouseJudge.OnClick(gameTime - (now - clickAt) * speed), playSound: true);
                 cursorX = _pad.IsConnected ? _pad.CursorX : _mouse.CursorX;
                 cursorSpeed = _pad.IsConnected ? _pad.Speed : _mouse.Speed;
                 buttonHeld = _mouse.IsButtonHeld || _pad.IsClickHeld;
