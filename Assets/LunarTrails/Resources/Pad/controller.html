@@ -43,6 +43,8 @@
   <label><input type="radio" name="layout" value="a"> 斜め（案 A′）</label><br>
   <label><input type="radio" name="layout" value="row"> 横一列</label><br>
   <label><input type="radio" name="layout" value="tight"> 横一列（6 個を詰める）</label>
+  <div><b>親指のバーの位置</b>：案 A′ より <span id="thumbText"></span> mm 下</div>
+  <input id="thumb" type="range" min="0" max="30" step="1">
   <div><b>大きさ</b>：<span id="scaleText"></span></div>
   <input id="scale" type="range" min="0.60" max="1.10" step="0.005">
   <div style="font-size:12px;color:#8a8f9c">クレジットカード（85.6×54mm）を黄色い枠に重ねて、ぴったりになるよう合わせる。100% が原寸（iPad Pro の場合）。最初は、画面に収まる中でいちばん原寸に近い大きさになっている。</div>
@@ -89,10 +91,9 @@ function el(tag, attrs, parent = pad) {
 
 // 表示範囲（layout_check.py と同じ計算で操作部は 261.4 × 113.2mm。上下に文字の分を足す）
 const VB = { x: -132, y: -73, w: 264, h: 138 };
-pad.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
 
 // 前に選んだ大きさ・配置など（この iPad に残る）
-const settings = Object.assign({ scale: null, knobClick: false, invert: false, layout: "a" },
+const settings = Object.assign({ scale: null, knobClick: false, invert: false, layout: "a", thumbDown: 10 },
   JSON.parse(localStorage.getItem("ltpad") || "{}"));
 if (!LAYOUTS[settings.layout]) settings.layout = "a";
 function save() { localStorage.setItem("ltpad", JSON.stringify(settings)); }
@@ -104,6 +105,8 @@ let rail, knob;
 function build() {
   Object.assign(L, LAYOUTS[settings.layout]);
   pad.replaceChildren();
+  VB.h = 138 + settings.thumbDown;
+  pad.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
   controls.length = 0;
 
   // ボタン
@@ -121,7 +124,7 @@ function build() {
     for (let b = -L.thumbSpan; b <= L.thumbSpan; b += 1) {
       let p = [-L.thumbR * Math.sin(rad(b)), -L.thumbR * (1 - Math.cos(rad(b)))];
       p = rot(p, sx * L.thumbRot);
-      pts.push(S(atGroup(sx, [sx * L.thumbOff[0] + p[0], L.thumbOff[1] + p[1]])));
+      pts.push(S(atGroup(sx, [sx * L.thumbOff[0] + p[0], L.thumbOff[1] - settings.thumbDown + p[1]])));
     }
     const bar = el("polyline", { points: pts.map(p => p.join(",")).join(" "), class: "bar",
       "stroke-width": L.thumbW, "stroke-linecap": "round", "stroke-linejoin": "round" });
@@ -139,8 +142,11 @@ function build() {
 build();
 
 // ---- 大きさ ----
-// 自分で合わせるまでは、原寸か、入りきらない画面（11 インチなど）では幅いっぱい
-function currentScale() { return settings.scale || Math.min(1, innerWidth / (L.width * PX_PER_MM_IPADPRO)); }
+// スライダーの上端から親指のバーの下端まで（バーを下げた分を除く）の mm
+const CONTROLS_H = 122;
+// 自分で合わせるまでは、原寸か、入りきらない画面（11 インチなど）では画面いっぱい
+function currentScale() { return settings.scale || Math.min(1, innerWidth / (L.width * PX_PER_MM_IPADPRO),
+  innerHeight / ((CONTROLS_H + settings.thumbDown) * PX_PER_MM_IPADPRO)); }
 function applyScale() {
   const scale = currentScale(), pxmm = PX_PER_MM_IPADPRO * scale;
   pad.style.width = VB.w * pxmm + "px";
@@ -159,6 +165,9 @@ for (const radio of document.querySelectorAll("input[name=layout]")) {
   radio.checked = radio.value === settings.layout;
   radio.onchange = () => { settings.layout = radio.value; save(); build(); applyScale(); };
 }
+const thumb = document.getElementById("thumb"), thumbText = document.getElementById("thumbText");
+thumb.value = thumbText.textContent = settings.thumbDown;
+thumb.oninput = () => { settings.thumbDown = +thumb.value; thumbText.textContent = thumb.value; save(); build(); applyScale(); };
 for (const id of ["knobClick", "invert"]) {
   const c = document.getElementById(id);
   c.checked = settings[id];
