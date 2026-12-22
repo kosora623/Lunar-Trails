@@ -49,6 +49,21 @@ namespace LunarTrails.Core.Settings
         public string clickKey = "";
 
         /// <summary>
+        /// クリックの代わりに使える 2 つ目のキー（空文字ならなし。初期設定はなし）。
+        /// 専用コントローラーの下の 2 ボタンのように、左右どちらの手でもクリックできるようにするためのもの。
+        /// </summary>
+        public string clickKey2 = "";
+
+        /// <summary>
+        /// スライダー（専用コントローラーのつまみ。ジョイスティック・ゲームパッドの横軸）でマウスレーンのカーソルを動かすか（初期設定はオフ）。
+        /// オンでも、スライダーがつながっていなければマウスで動かす。
+        /// </summary>
+        public bool sliderEnabled;
+
+        /// <summary>スライダーの向きを逆にするか（右に動かすとカーソルが左へ動く）。</summary>
+        public bool sliderInvert;
+
+        /// <summary>
         /// 値を正しい範囲に直す。キー 1 の配置がおかしい（数が違う、空、重複）ときはキー 1・2 とも初期配置に戻す。
         /// キー 2 は、数が違えば全部なしにし、ほかで使われているキーと重なるものは外す。
         /// </summary>
@@ -71,6 +86,7 @@ namespace LunarTrails.Core.Settings
                 if (laneKeys2[lane] == null || !used.Add(laneKeys2[lane])) laneKeys2[lane] = "";
             }
             if (clickKey == null || used.Contains(clickKey)) clickKey = "";
+            if (clickKey2 == null || used.Contains(clickKey2) || (clickKey2.Length > 0 && clickKey2 == clickKey)) clickKey2 = "";
         }
 
         /// <summary>レーン lane に割り当てられているキー（キー 1、あればキー 2）。</summary>
@@ -110,18 +126,43 @@ namespace LunarTrails.Core.Settings
             }
             target[lane] = key;
             if (clickKey == key) clickKey = ""; // クリックの代わりのキーと重ならないようにする
+            if (clickKey2 == key) clickKey2 = "";
             return true;
         }
 
         /// <summary>
         /// クリックの代わりのキーを key にする（空文字で外す）。レーンで使っているキーなら何も変えずに false を返す。
         /// </summary>
-        public bool SetClickKey(string key)
+        public bool SetClickKey(string key) => SetClickKey(0, key);
+
+        /// <summary>
+        /// クリックの代わりのキー（slot 0 = 1 つ目、1 = 2 つ目）を key にする（空文字で外す）。
+        /// レーンで使っているキーなら何も変えずに false を返す。もう片方と同じキーなら、そことは入れ替える。
+        /// </summary>
+        public bool SetClickKey(int slot, string key)
         {
             key ??= "";
+            if (slot < 0 || slot > 1) return false;
             if (key.Length > 0 && (Array.IndexOf(laneKeys, key) >= 0 || Array.IndexOf(laneKeys2, key) >= 0)) return false;
-            clickKey = key;
+            string old = slot == 0 ? clickKey : clickKey2;
+            if (slot == 0)
+            {
+                if (key.Length > 0 && clickKey2 == key) clickKey2 = old ?? "";
+                clickKey = key;
+            }
+            else
+            {
+                if (key.Length > 0 && clickKey == key) clickKey = old ?? "";
+                clickKey2 = key;
+            }
             return true;
+        }
+
+        /// <summary>クリックの代わりのキー（割り当てのあるものだけ）。</summary>
+        public IEnumerable<string> ClickKeys()
+        {
+            if (!string.IsNullOrEmpty(clickKey)) yield return clickKey;
+            if (!string.IsNullOrEmpty(clickKey2)) yield return clickKey2;
         }
 
         /// <summary>レーン lane のキー 2 を外す。</summary>

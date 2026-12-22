@@ -72,10 +72,9 @@ namespace LunarTrails.Runtime.Input
         /// <summary>そのレーンのキーが今押されているか（レーンを光らせる表示用。判定には使わない）。</summary>
         public bool IsHeld(int lane)
         {
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return false;
-            return keyboard[_laneKeys[lane]].isPressed
-                || (_secondKeys[lane] != Key.None && keyboard[_secondKeys[lane]].isPressed);
+            // 専用コントローラーは OS によって別のキーボードとして見えることがあるので、Keyboard.current だけでなく全部を見る
+            return MouseLaneInputReader.AnyKeyboardHolds(_laneKeys[lane])
+                || (_secondKeys[lane] != Key.None && MouseLaneInputReader.AnyKeyboardHolds(_secondKeys[lane]));
         }
 
         /// <summary>溜まっている入力を捨てる（やり直しのとき用）。</summary>

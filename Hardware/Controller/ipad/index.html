@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Lunar Trails コントローラー</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07080c; color: #cfd3dc; overflow: hidden;
+    font-family: -apple-system, "Hiragino Sans", sans-serif; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; touch-action: none; }
+  #pad { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); touch-action: none; }
+  .key { fill: #1b1d24; stroke: #3a3e4a; stroke-width: 1.2; }
+  .key .cap { fill: #eae6dc; }
+  .on .cap { fill: #ffd76a; }
+  .bar { fill: none; stroke: #eae6dc; }
+  .bar.on { stroke: #ffd76a; }
+  .rail { fill: #111319; stroke: #2a2d36; stroke-width: 0.8; }
+  .knob { fill: #f1eee7; stroke: #9a968c; stroke-width: 0.6; }
+  .knob.on { fill: #ffd76a; }
+  .label { fill: #6d7280; font-size: 4px; text-anchor: middle; pointer-events: none; }
+  #status { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 8px); font-size: 13px; color: #6d7280; }
+  #status.ok { color: #7fd18b; }
+  #gear { position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 4px); font-size: 22px; color: #6d7280;
+    background: none; border: 0; padding: 6px 10px; }
+  #panel { display: none; position: absolute; right: 12px; top: 48px; background: #14161d; border: 1px solid #2a2d36;
+    border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.9; width: 330px; touch-action: auto; }
+  #panel.show { display: block; }
+  #panel input[type=range] { width: 100%; }
+  #card { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    border: 2px dashed #ffd76a; border-radius: 3mm; pointer-events: none; }
+  #card.show { display: block; }
+  #card span { position: absolute; left: 0; right: 0; top: 40%; text-align: center; color: #ffd76a; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="status">PC に接続中…</div>
+<button id="gear" aria-label="設定">⚙︎</button>
+<div id="panel">
+  <div><b>大きさ</b>：<span id="scaleText"></span></div>
+  <input id="scale" type="range" min="0.80" max="1.10" step="0.005">
+  <div style="font-size:12px;color:#8a8f9c">クレジットカード（85.6×54mm）を黄色い枠に重ねて、ぴったりになるよう合わせる。100% が原寸（iPad Pro の場合）。11 インチは 87% にすると全部収まる。</div>
+  <label><input id="showCard" type="checkbox"> カードの枠を出す</label><br>
+  <label><input id="knobClick" type="checkbox"> つまみを触っている間はクリック（マウスの左ボタン）</label><br>
+  <label><input id="invert" type="checkbox"> スライダーの左右を逆にする</label><br>
+  <div style="font-size:12px;color:#8a8f9c">ホーム画面に追加して開くと、アドレスバーが消えて全画面になる。</div>
+</div>
+<div id="card"><span>カードをここに重ねる</span></div>
+<svg id="pad" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<script>
+// 寸法は案 A′（Hardware/Controller/case/lunar_controller_a.scad）と同じ。単位は mm。
+const L = {
+  groupX: 78, tilt: 12, keyPitch: 37, midUp: 5, keyHole: 30, bezel: 33,
+  thumbOff: [-30, -46], thumbRot: 6, thumbR: 120, thumbSpan: 8, thumbW: 15,
+  railY: 50, railLen: 150, railW: 28, travel: 100, knobW: 32, knobL: 40,
+};
+const KEYS = { "-1": ["F", "D", "S"], "1": ["J", "K", "L"] };   // i = -1（内側）, 0, 1（外側）
+const BAR_KEY = { "-1": "V", "1": "N" };
+// iPad Pro は 264ppi。CSS の 1px は 1/132 インチ。
+const PX_PER_MM_IPADPRO = 132 / 25.4;
+
+const svgNS = "http://www.w3.org/2000/svg";
+const pad = document.getElementById("pad");
+const rad = d => d * Math.PI / 180;
+const rot = ([x, y], d) => [x * Math.cos(rad(d)) - y * Math.sin(rad(d)), x * Math.sin(rad(d)) + y * Math.cos(rad(d))];
+const atGroup = (sx, p) => { const q = rot(p, -sx * L.tilt); return [sx * L.groupX + q[0], q[1]]; };
+// SCAD は y が奥向き、SVG は下向きなので反転する
+const S = ([x, y]) => [x, -y];
+
+function el(tag, attrs, parent = pad) {
+  const e = document.createElementNS(svgNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent.appendChild(e);
+  return e;
+}
+
+// 表示範囲（layout_check.py と同じ計算で操作部は 261.4 × 113.2mm。上下に文字の分を足す）
+const VB = { x: -132, y: -73, w: 264, h: 131 };
+pad.setAttribute("viewBox", `${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+
+const controls = [];   // { el, kind, key }
+
+// ボタン
+for (const sx of [-1, 1]) {
+  for (const i of [-1, 0, 1]) {
+    const [cx, cy] = S(atGroup(sx, [sx * i * L.keyPitch, i === 0 ? L.midUp : 0]));
+    const g = el("g", { class: "key" });
+    el("circle", { cx, cy, r: L.bezel / 2 }, g);
+    el("circle", { cx, cy, r: L.keyHole / 2 - 1.5, class: "cap" }, g);
+    el("text", { x: cx, y: cy + L.bezel / 2 + 5, class: "label" }).textContent = KEYS[sx][i + 1];
+    controls.push({ el: g, kind: "key", key: KEYS[sx][i + 1] });
+  }
+  // 親指のバー（弓なり）
+  const pts = [];
+  for (let b = -L.thumbSpan; b <= L.thumbSpan; b += 1) {
+    let p = [-L.thumbR * Math.sin(rad(b)), -L.thumbR * (1 - Math.cos(rad(b)))];
+    p = rot(p, sx * L.thumbRot);
+    pts.push(S(atGroup(sx, [sx * L.thumbOff[0] + p[0], L.thumbOff[1] + p[1]])));
+  }
+  const bar = el("polyline", { points: pts.map(p => p.join(",")).join(" "), class: "bar",
+    "stroke-width": L.thumbW, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  const mid = pts[(pts.length - 1) / 2];
+  el("text", { x: mid[0], y: mid[1] + L.thumbW / 2 + 6, class: "label" }).textContent = "クリック（" + BAR_KEY[sx] + "）";
+  controls.push({ el: bar, kind: "key", key: BAR_KEY[sx] });
+}
+
+// スライダー
+const [rx, ry] = S([0, L.railY]);
+const rail = el("rect", { x: rx - L.railLen / 2, y: ry - L.railW / 2, width: L.railLen, height: L.railW, rx: L.railW / 2, class: "rail" });
+const knob = el("ellipse", { cx: rx, cy: ry, rx: L.knobW / 2, ry: L.knobL / 2 * 0.62, class: "knob" });
+el("text", { x: rx, y: ry - L.railW / 2 - 3, class: "label" }).textContent = "マウスレーン";
+controls.push({ el: rail, kind: "rail" }, { el: knob, kind: "rail" });
+
+// ---- 大きさ ----
+const settings = Object.assign({ scale: 1, knobClick: false, invert: false },
+  JSON.parse(localStorage.getItem("ltpad") || "{}"));
+function save() { localStorage.setItem("ltpad", JSON.stringify(settings)); }
+function applyScale() {
+  const pxmm = PX_PER_MM_IPADPRO * settings.scale;
+  pad.style.width = VB.w * pxmm + "px";
+  pad.style.height = VB.h * pxmm + "px";
+  const card = document.getElementById("card");
+  card.style.width = 85.6 * pxmm + "px"; card.style.height = 54 * pxmm + "px";
+  document.getElementById("scaleText").textContent = Math.round(settings.scale * 1000) / 10 + "%";
+  document.getElementById("scale").value = settings.scale;
+}
+applyScale();
+document.getElementById("scale").oninput = e => { settings.scale = +e.target.value; applyScale(); save(); };
+document.getElementById("gear").onclick = () => document.getElementById("panel").classList.toggle("show");
+document.getElementById("showCard").onchange = e => document.getElementById("card").classList.toggle("show", e.target.checked);
+for (const id of ["knobClick", "invert"]) {
+  const c = document.getElementById(id);
+  c.checked = settings[id];
+  c.onchange = () => { settings[id] = c.checked; save(); };
+}
+
+// ---- PC との接続 ----
+let ws, wsOpen = false;
+const statusEl = document.getElementById("status");
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { wsOpen = true; statusEl.textContent = "PC に接続しました"; statusEl.className = "ok"; };
+  ws.onclose = () => { wsOpen = false; statusEl.textContent = "PC との接続が切れました。再接続中…"; statusEl.className = ""; setTimeout(connect, 1000); };
+}
+connect();
+function send(msg) { if (wsOpen) ws.send(JSON.stringify(msg)); }
+
+// ---- タッチ ----
+// 押しているキーは「そのキーの上にある指の数」で数え、指が滑って隣のキーに移っても追う。
+const held = new Map();   // key -> 指の数
+function press(key, down) {
+  const n = (held.get(key) || 0) + (down ? 1 : -1);
+  held.set(key, Math.max(0, n));
+  const els = controls.filter(c => c.key === key).map(c => c.el);
+  if (down && n === 1) { send({ k: key, d: 1 }); els.forEach(e => e.classList.add("on")); }
+  if (!down && n === 0) { send({ k: key, d: 0 }); els.forEach(e => e.classList.remove("on")); }
+}
+function controlAt(x, y) {
+  let e = document.elementFromPoint(x, y);
+  while (e && e !== pad) {
+    const c = controls.find(c => c.el === e);
+    if (c) return c;
+    e = e.parentNode;
+  }
+  return null;
+}
+let railPointer = null, knobClickDown = false;
+function setSlider(clientX) {
+  const box = rail.getBoundingClientRect();
+  const mmPerPx = L.railLen / box.width;
+  const mm = (clientX - (box.left + box.width / 2)) * mmPerPx;     // レールの中心からの mm
+  const half = L.travel / 2;
+  const clamped = Math.max(-half, Math.min(half, mm));
+  knob.setAttribute("cx", rx + clamped);
+  let x = clamped / half;
+  if (settings.invert) x = -x;
+  send({ x: Math.round(x * 10000) / 10000 });
+}
+const pointers = new Map();   // pointerId -> 今のっている control
+pad.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  const c = controlAt(e.clientX, e.clientY);
+  if (c && c.kind === "rail" && railPointer === null) {
+    railPointer = e.pointerId;
+    knob.classList.add("on");
+    setSlider(e.clientX);
+    if (settings.knobClick) { send({ m: 1 }); knobClickDown = true; }
+    return;
+  }
+  pointers.set(e.pointerId, c);
+  if (c && c.kind === "key") press(c.key, true);
+});
+pad.addEventListener("pointermove", e => {
+  if (e.pointerId === railPointer) { setSlider(e.clientX); return; }
+  if (!pointers.has(e.pointerId)) return;
+  const before = pointers.get(e.pointerId);
+  const now = controlAt(e.clientX, e.clientY);
+  if (before === now) return;
+  if (before && before.kind === "key") press(before.key, false);
+  if (now && now.kind === "key") { press(now.key, true); pointers.set(e.pointerId, now); }
+  else pointers.set(e.pointerId, null);
+});
+function up(e) {
+  if (e.pointerId === railPointer) {
+    railPointer = null;
+    knob.classList.remove("on");
+    if (knobClickDown) { send({ m: 0 }); knobClickDown = false; }
+    return;
+  }
+  const c = pointers.get(e.pointerId);
+  pointers.delete(e.pointerId);
+  if (c && c.kind === "key") press(c.key, false);
+}
+pad.addEventListener("pointerup", up);
+pad.addEventListener("pointercancel", up);
+document.addEventListener("gesturestart", e => e.preventDefault());
+</script>
+</body>
+</html>
